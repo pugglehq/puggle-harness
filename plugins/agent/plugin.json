@@ -1,0 +1,1 @@
+{ "title": "Agent", "description": "Runs the agent loop: model requests, tool calls, message queue and context compaction.", "icon": "spark" }

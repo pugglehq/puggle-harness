@@ -1,0 +1,1 @@
+{ "title": "Models", "description": "Provides model providers and their catalog, and reads models.json.", "icon": "spark", "requires": ["auth"] }

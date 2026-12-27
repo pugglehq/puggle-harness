@@ -1,0 +1,85 @@
+# The app for macOS, Windows and Linux. By hand: Actions › build › Run workflow, for one system or all.
+# The files go into a draft release of the version in package.json, which only you see until you publish it.
+# Not at every push: three systems take a while.
+name: build
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: System
+        type: choice
+        options: [all, macOS, Windows, Linux]
+        default: all
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ inputs.system }}
+  cancel-in-progress: true
+jobs:
+  systems:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+      release: ${{ steps.release.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name="v$(jq -r .version package.json)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          draft=$(gh release view "$name" --json isDraft --jq .isDraft || true)
+          if [ "$draft" = false ]; then echo "::error::$name is published: give package.json another version"; exit 1; fi
+          [ -n "$draft" ] || gh release create "$name" --draft --title "$name" --generate-notes --target "$GITHUB_SHA"
+      # An older Ubuntu: what it builds also runs on newer ones.
+      - id: pick
+        env:
+          SYSTEM: ${{ inputs.system }}
+        run: |
+          jq -nc --arg s "$SYSTEM" '[
+            { system: "macOS", runner: "macos-latest", bundles: "app,dmg" },
+            { system: "Windows", runner: "windows-latest", bundles: "nsis" },
+            { system: "Linux", runner: "ubuntu-22.04", bundles: "deb,rpm" }
+          ] | map(select($s == "all" or .system == $s))' | sed 's/^/list=/' >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: systems
+    name: ${{ matrix.system }}
+    strategy:
+      # One that fails says nothing of the others.
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.systems.outputs.list) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app -> ../build/window
+          cache-on-failure: true
+      - name: What the window needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run app --bundles ${{ matrix.bundles }}
+      # After it: a terminal of Windows is the built program's work.
+      - run: bun test
+        env:
+          PUGGLE_WINDOW: ${{ runner.os == 'Windows' && format('{0}/build/window/release/puggle.exe', github.workspace) || '' }}
+      - name: Into the draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          cd build/window/release/bundle
+          files=(dmg/*.dmg nsis/*.exe deb/*.deb rpm/*.rpm)
+          test ${#files[@]} -gt 0
+          gh release upload "${{ needs.systems.outputs.release }}" "${files[@]}" --clobber

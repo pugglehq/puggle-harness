@@ -1,0 +1,16 @@
+[package]
+name = "helper"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "Files and commands on an SSH host, for the app on the other end"
+
+# Nothing but the standard library: this runs on other people's machines.
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

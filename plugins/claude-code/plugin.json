@@ -1,0 +1,1 @@
+{ "title": "Claude Code", "description": "Uses Claude through Claude Code and your Claude plan.", "icon": "spark", "requires": ["models"] }

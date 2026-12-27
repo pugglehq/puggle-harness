@@ -1,0 +1,1 @@
+{ "title": "Documents", "description": "Markdown documents beside the conversation.", "icon": "doc", "requires": ["things"] }

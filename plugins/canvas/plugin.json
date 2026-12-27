@@ -1,0 +1,1 @@
+{ "title": "Boards", "description": "Shared boards for sketching with the agent.", "icon": "edit", "requires": ["things"] }

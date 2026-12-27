@@ -1,0 +1,3 @@
+# The same bytes on every system: the helper is known by the hash of its sources.
+* text=auto eol=lf
+*.cmd text eol=crlf

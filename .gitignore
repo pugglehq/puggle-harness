@@ -1,0 +1,12 @@
+node_modules/
+build/
+.build/
+.cache/
+.DS_Store
+*.log
+.env*
+auth.json
+# Written by scripts/app.ts
+app/tauri.conf.json
+app/gen/
+app/target/
