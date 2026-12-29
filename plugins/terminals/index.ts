@@ -37,10 +37,14 @@ export default definePlugin(async (host) => {
 			async open(session, { cols, rows: lines }) {
 				const { machine, folder } = await host.use(Machines).place(session);
 				const id = newId();
-				const title = machine.id === "local" ? windows ? "PowerShell" : basename(process.env.SHELL ?? "sh") : machine.title;
+				const title = machine.id === "local" ? (windows ? "PowerShell" : basename(process.env.SHELL ?? "sh")) : machine.title;
 				rows.set(id, { id, session: session.id, title, startedAt: Date.now() });
 				try {
-					await kept.call("open", { terminal: id, session: session.id, title, cols, rows: lines, ...(await machine.terminal(folder)) }, true);
+					await kept.call(
+						"open",
+						{ terminal: id, session: session.id, title, cols, rows: lines, ...(await machine.terminal(folder)) },
+						true,
+					);
 				} catch (error) {
 					rows.delete(id);
 					throw error;
@@ -50,12 +54,15 @@ export default definePlugin(async (host) => {
 			},
 			list: (session) => [...rows.values()].filter((r) => r.session === session).map(({ id, title }) => ({ id, title })),
 			write: (id, text) => kept.call("write", { terminal: get(id), text }),
-			resize: (id, cols, lines) => (rows.has(id) ? kept.call("resize", { terminal: id, cols: Math.max(2, cols), rows: Math.max(2, lines) }) : undefined),
+			resize: (id, cols, lines) =>
+				rows.has(id) ? kept.call("resize", { terminal: id, cols: Math.max(2, cols), rows: Math.max(2, lines) }) : undefined,
 			close,
 			scrollback: async (id) => new Uint8Array(Buffer.from((await kept.call("scrollback", { terminal: get(id) })) ?? "", "base64")),
 		});
 		const terminals = () => host.use(Terminals);
-		host.method("terminal.open", ({ sessionId, rows, cols }) => terminals().open(host.store.session(sessionId), { cols: Math.max(2, cols), rows: Math.max(2, rows) }));
+		host.method("terminal.open", ({ sessionId, rows, cols }) =>
+			terminals().open(host.store.session(sessionId), { cols: Math.max(2, cols), rows: Math.max(2, rows) }),
+		);
 		host.method("terminal.list", ({ sessionId }) => terminals().list(sessionId));
 		host.method("terminal.write", ({ id, text }) => terminals().write(id, text));
 		host.method("terminal.resize", ({ id, rows, cols }) => terminals().resize(id, cols, rows));
@@ -68,23 +75,34 @@ export default definePlugin(async (host) => {
 
 	host.tool({
 		name: "terminal",
-		description: "Terminals the person sees, for dev servers and interactive programs. They run on when the app is closed. `send` types text (end a command with \\n), `read` gives the end of the output.",
-		parameters: { type: "object", properties: { action: { enum: ["list", "open", "send", "read", "close"] }, id: { type: "string" }, text: { type: "string" } }, required: ["action"] },
+		description:
+			"Terminals the person sees, for dev servers and interactive programs. They run on when the app is closed. `send` types text (end a command with \\n), `read` gives the end of the output.",
+		parameters: {
+			type: "object",
+			properties: { action: { enum: ["list", "open", "send", "read", "close"] }, id: { type: "string" }, text: { type: "string" } },
+			required: ["action"],
+		},
 		async run({ action, id, text }, { session }) {
 			const t = host.use(Terminals);
 			const list = await t.list(session.id);
-			if (["send", "read", "close"].includes(action) && !list.some((x) => x.id === id)) throw new Error(`no terminal ${id} in this session`);
+			if (["send", "read", "close"].includes(action) && !list.some((x) => x.id === id))
+				throw new Error(`no terminal ${id} in this session`);
 			switch (action) {
-				case "list": return JSON.stringify(list);
+				case "list":
+					return JSON.stringify(list);
 				case "open": {
 					const opened = await t.open(session, { cols: 100, rows: 30 });
 					if (text) await t.write(opened, text);
 					return `Opened ${opened}`;
 				}
-				case "send": return await t.write(id, text), "Sent";
-				case "read": return tail(stripAnsi(new TextDecoder().decode(await t.scrollback(id)))).text || "(nothing yet)";
-				case "close": return await t.close(id), "Closed";
-				default: throw new Error(`no action ${action}`);
+				case "send":
+					return (await t.write(id, text), "Sent");
+				case "read":
+					return tail(stripAnsi(new TextDecoder().decode(await t.scrollback(id)))).text || "(nothing yet)";
+				case "close":
+					return (await t.close(id), "Closed");
+				default:
+					throw new Error(`no action ${action}`);
 			}
 		},
 	});

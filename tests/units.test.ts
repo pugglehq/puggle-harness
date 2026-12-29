@@ -58,11 +58,26 @@ test("a tail is whole lines and valid text", () => {
 
 const entry = (id: string, message: any) => ({ id, parentId: null, createdAt: 0, kind: "message", message }) as any;
 const user = (text: string) => ({ role: "user", content: [{ type: "text", text }] });
-const calls = (...ids: string[]) => ({ role: "assistant", provider: "p", model: "m", stop: "tools", usage: {}, content: ids.map((id) => ({ type: "toolCall", id, name: "t", arguments: {} })) });
-const result = (callId: string) => ({ role: "toolResult", callId, name: "t", isError: false, content: [{ type: "text", text: "x".repeat(400) }] });
+const calls = (...ids: string[]) => ({
+	role: "assistant",
+	provider: "p",
+	model: "m",
+	stop: "tools",
+	usage: {},
+	content: ids.map((id) => ({ type: "toolCall", id, name: "t", arguments: {} })),
+});
+const result = (callId: string) => ({
+	role: "toolResult",
+	callId,
+	name: "t",
+	isError: false,
+	content: [{ type: "text", text: "x".repeat(400) }],
+});
 
 test("every call gets one result, and a cut never starts at one", () => {
-	const out = answerEveryCall(contextOf([entry("1", user("go")), entry("2", calls("a", "b")), entry("3", result("b")), entry("4", user("next"))]));
+	const out = answerEveryCall(
+		contextOf([entry("1", user("go")), entry("2", calls("a", "b")), entry("3", result("b")), entry("4", user("next"))]),
+	);
 	expect(out.map((m: any) => m.callId ?? m.role)).toEqual(["user", "assistant", "b", "a", "user"]);
 	const all = [entry("1", user("go")), entry("2", calls("a")), entry("3", result("a")), entry("4", calls("b")), entry("5", result("b"))];
 	expect(cutPoint(all, 0, 50)).toBe(3);

@@ -113,6 +113,12 @@ kbd { font: 500 0.85em var(--font); color: var(--ink-3); margin-left: auto; }
 .pane.dim > .card-surface, .side > .card-surface { --card: var(--card-dim); }
 .pane.dim:not(:hover) > .card-surface > * { opacity: 0.6; }
 .from-agent { display: grid; gap: 8px; }
+/* An app's message in the conversation: its name above the words, in a card of its own. */
+.from-app { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.from-app-head { display: flex; align-items: center; gap: 7px; }
+.from-app-head b { font-weight: 550; }
+.from-app-icon { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 7px; background: var(--hover); color: var(--ink-2); }
+.from-app img { max-width: 100%; max-height: 320px; border-radius: 9px; }
 .mentions { display: flex; gap: 6px; flex-wrap: wrap; }
 .wrap > * { white-space: normal !important; }
 .start-self { align-self: flex-start; }
@@ -300,10 +306,35 @@ pre { font: 0.9em/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhe
 .composer-bar { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .composer-bar > .pill { flex: 0 1 auto; }
 ::placeholder { color: var(--ink-3); opacity: 1; }
-.meter { display: grid; place-items: center; width: 26px; height: 26px; }
+.meter { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; }
 .meter circle { fill: none; stroke: var(--line); stroke-width: 2.4; }
 .meter .fill { stroke: var(--ink-3); transform: rotate(-90deg); transform-origin: center; }
 .meter .fill.high { stroke: var(--bad); }
+.meter:hover, .meter[aria-expanded="true"] { background: var(--hover); }
+.meter:hover .fill, .meter[aria-expanded="true"] .fill { stroke: var(--ink-2); }
+.meter:hover .fill.high, .meter[aria-expanded="true"] .fill.high { stroke: var(--bad); }
+/* What the ring opens: the context, then what it cost. */
+.meter-panel { width: 330px; max-width: calc(100vw - 44px); padding: 4px 6px 6px; display: grid; gap: 8px; align-content: start; }
+.meter-head { display: flex; align-items: baseline; gap: 8px; }
+.meter-head b { font-weight: 550; }
+.meter-pct { font-size: 1.3em; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.meter-bar { height: 7px; border-radius: 99px; background: var(--hover); overflow: hidden; }
+.meter-bar-fill { height: 100%; border-radius: 99px; background: var(--accent-solid); }
+.meter-bar-fill.high { background: var(--bad); }
+.meter-note { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.meter-card { display: grid; gap: 7px; padding: 10px 13px 11px; border: 1px solid var(--line); border-radius: 13px; background: var(--raised); }
+.meter-sum { display: flex; align-items: center; gap: 12px; }
+.meter-amount { font-size: 1.25em; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.meter-right { flex: none; text-align: right; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.meter-provider { display: grid; gap: 7px; }
+.meter-other { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.meter-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.meter-line b { font-weight: 550; font-variant-numeric: tabular-nums; }
+.meter-line small { color: var(--ink-3); }
+.meter-cost { font-weight: 600; }
+.meter-limit { display: grid; gap: 7px; }
+.meter-meta { display: flex; justify-content: space-between; gap: 10px; min-height: 1.4em; color: var(--ink-3); font-size: 0.9em; font-variant-numeric: tabular-nums; }
+.meter-chip { padding: 1px 7px; border-radius: 99px; background: var(--del); color: var(--bad); font-size: 0.82em; font-weight: 550; }
 .queued { display: flex; align-items: center; gap: 6px; padding: 3px 6px; color: var(--ink-2); }
 .queued span:nth-child(2) { flex: 1; }
 .attached { display: flex; gap: 6px; padding: 6px; flex-wrap: wrap; }
@@ -437,6 +468,7 @@ button.number:hover { color: var(--accent-solid); font-weight: 700; }
 .board text { fill: currentColor; font: 14px var(--font); }
 .board .selected :is(rect, ellipse, line, polyline) { stroke: var(--accent-solid); stroke-width: 2.6; }
 .board-tools { position: absolute; bottom: 14px; left: 50%; translate: -50%; display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow); z-index: 1; }
+.board-send { position: absolute; top: 10px; right: 12px; z-index: 1; box-shadow: var(--shadow); }
 .toasts { position: fixed; bottom: 20px; left: 50%; translate: -50%; display: grid; gap: 8px; z-index: 80; justify-items: center; }
 .toast { display: flex; gap: 14px; max-width: 520px; padding: 9px 15px; border-radius: 12px; background: var(--ink); color: var(--card); box-shadow: var(--shadow); overflow-wrap: anywhere; }
 .toast .text-link { color: inherit; font-weight: 600; white-space: nowrap; }

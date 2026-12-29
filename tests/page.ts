@@ -8,17 +8,18 @@ const root = join(import.meta.dir, "..");
 const out = join(root, "build/test");
 export const pictures = join(out, "pictures");
 let ready: Promise<string> | undefined;
-const prepare = () => (ready ??= (async () => {
-	mkdirSync(pictures, { recursive: true });
-	await buildPage(join(out, "page"));
-	const program = join(out, "snapshot");
-	const source = join(import.meta.dir, "snapshot.swift");
-	if (!existsSync(program) || Bun.file(source).lastModified > Bun.file(program).lastModified) {
-		const r = Bun.spawnSync(["swiftc", "-O", source, "-o", program]);
-		if (r.exitCode) throw new Error(r.stderr.toString());
-	}
-	return program;
-})());
+const prepare = () =>
+	(ready ??= (async () => {
+		mkdirSync(pictures, { recursive: true });
+		await buildPage(join(out, "page"));
+		const program = join(out, "snapshot");
+		const source = join(import.meta.dir, "snapshot.swift");
+		if (!existsSync(program) || Bun.file(source).lastModified > Bun.file(program).lastModified) {
+			const r = Bun.spawnSync(["swiftc", "-O", source, "-o", program]);
+			if (r.exitCode) throw new Error(r.stderr.toString());
+		}
+		return program;
+	})());
 
 /** In the page before anything else: the way to the engine, and hands for the test. */
 const client = `
@@ -54,34 +55,55 @@ export async function page(reply?: (body: any) => Answer, options?: Parameters<t
 	const program = await prepare();
 	const w = await world(reply, options);
 	const listeners = new Set<ReadableStreamDefaultController>();
-	const send = (e: any) => { for (const c of listeners) c.enqueue(`data: ${JSON.stringify(e)}\n\n`); };
+	const send = (e: any) => {
+		for (const c of listeners) c.enqueue(`data: ${JSON.stringify(e)}\n\n`);
+	};
 	w.onEvent(send);
 	const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css" };
 	const server = Bun.serve({
-		port: 0, idleTimeout: 0,
+		port: 0,
+		idleTimeout: 0,
 		async fetch(request) {
 			const { pathname } = new URL(request.url);
 			if (pathname === "/call") {
 				const { method, params } = (await request.json()) as any;
-				return w.call(method, params).then((result) => Response.json({ result: result ?? null }), (e) => Response.json({ error: e instanceof Error ? e.message : String(e) }));
+				return w.call(method, params).then(
+					(result) => Response.json({ result: result ?? null }),
+					(e) => Response.json({ error: e instanceof Error ? e.message : String(e) }),
+				);
 			}
 			if (pathname === "/wait") return Bun.sleep(Number(new URL(request.url).search.slice(1))).then(() => new Response());
 			if (pathname === "/events") {
 				let mine: ReadableStreamDefaultController;
-				return new Response(new ReadableStream({ start: (c) => (listeners.add((mine = c)), c.enqueue(": hi\n\n")), cancel: () => void listeners.delete(mine) }), { headers: { "content-type": "text/event-stream" } });
+				return new Response(
+					new ReadableStream({
+						start: (c) => (listeners.add((mine = c)), c.enqueue(": hi\n\n")),
+						cancel: () => void listeners.delete(mine),
+					}),
+					{ headers: { "content-type": "text/event-stream" } },
+				);
 			}
-			const file = pathname.startsWith("/plugins/") ? join(w.root, "data/build", pathname.slice(9)) : join(out, "page", pathname === "/" ? "index.html" : pathname);
+			const file = pathname.startsWith("/plugins/")
+				? join(w.root, "data/build", pathname.slice(9))
+				: join(out, "page", pathname === "/" ? "index.html" : pathname);
 			return new Response(Bun.file(file), { headers: { "content-type": types[file.split(".").pop()!] ?? "application/octet-stream" } });
 		},
 	});
 	return {
 		...w,
 		/** Runs steps in the page and answers what they return. The picture is kept in build/test/pictures. */
-		async run(name: string, steps: (u: any) => Promise<any>, { settings = { theme: "light" } as object, before = "", size = undefined as [number, number] | undefined } = {}) {
+		async run(
+			name: string,
+			steps: (u: any) => Promise<any>,
+			{ settings = { theme: "light" } as object, before = "", size = undefined as [number, number] | undefined } = {},
+		) {
 			await w.call("settings.set", { key: "ui", value: settings });
 			const script = join(out, `${name}.js`);
 			writeFileSync(script, `${before}\nglobalThis.__STEPS__ = ${steps};\n${client}`);
-			const p = Bun.spawn([program, server.url.href, script, join(pictures, `${name}.png`), ...(size?.map(String) ?? [])], { stdout: "pipe", stderr: "pipe" });
+			const p = Bun.spawn([program, server.url.href, script, join(pictures, `${name}.png`), ...(size?.map(String) ?? [])], {
+				stdout: "pipe",
+				stderr: "pipe",
+			});
 			const [text, errors] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
 			if (/^(FAILED|timed out|no image)/.test(text) || /page: error/.test(errors)) throw new Error(`${text}\n${errors}`);
 			return JSON.parse(text);

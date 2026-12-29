@@ -14,7 +14,7 @@ What the app does protect:
 - **The window** loads scripts from the app and its plugins alone and has no network of its own.
 - **The helper on an SSH host** talks over your `ssh` connection alone and has your user's rights there, no more.
 - **The terminals' keeper** listens on a socket only you can open.
-- **Widgets** run on an origin of their own, without the network, the engine or your files.
+- **Widgets** run on an origin of their own, without the network, the engine or your files. A widget can send text into its session's conversation (`pi.send`, a few messages a minute at most), and the agent may run code in a widget of its session you have open, as a script of the page's own: the frame has no `eval`, and neither gives the page the app's or the engine's own reach.
 - **Scripts of code mode** run in QuickJS in WebAssembly and reach the world through tools alone, each call under the
   same rules as any other.
 - **MCP sign-ins** go over https only, are kept per address, and use PKCE.

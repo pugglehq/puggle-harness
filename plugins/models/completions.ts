@@ -6,11 +6,14 @@ export const completions: Wire = {
 	url: ({ baseUrl }) => `${baseUrl}/chat/completions`,
 	headers: (_, { token }) => ({ authorization: `Bearer ${token}` }),
 	body({ model, system, messages, tools, thinking }) {
-		const parts = (content: Block[]) => content.flatMap((b) => {
-			if (b.type === "text") return [{ type: "text", text: b.text }];
-			if (b.type !== "image") return [];
-			return [model.images ? { type: "image_url", image_url: { url: `data:${b.mime};base64,${b.data}` } } : { type: "text", text: blind }];
-		});
+		const parts = (content: Block[]) =>
+			content.flatMap((b) => {
+				if (b.type === "text") return [{ type: "text", text: b.text }];
+				if (b.type !== "image") return [];
+				return [
+					model.images ? { type: "image_url", image_url: { url: `data:${b.mime};base64,${b.data}` } } : { type: "text", text: blind },
+				];
+			});
 		const out: any[] = system ? [{ role: "system", content: system }] : [];
 		let images: any[] = [];
 		// Tool messages hold text only: their images follow in a user message, after the whole round.
@@ -30,19 +33,31 @@ export const completions: Wire = {
 				out.push({ role: "user", content: all.every((p) => p.type === "text") ? textOf(m.content) || blind : all });
 				continue;
 			}
-			const calls = m.content.flatMap((b) => (b.type === "toolCall" ? [{ id: b.id, type: "function", function: { name: b.name, arguments: JSON.stringify(b.arguments) } }] : []));
+			const calls = m.content.flatMap((b) =>
+				b.type === "toolCall" ? [{ id: b.id, type: "function", function: { name: b.name, arguments: JSON.stringify(b.arguments) } }] : [],
+			);
 			const content = textOf(m.content);
 			if (!content && !calls.length) continue;
 			out.push({
-				role: "assistant", content, ...(calls.length && { tool_calls: calls }),
-				...(model.echoReasoning && { reasoning_content: m.content.map((b) => (wrote(model, m) && b.type === "thinking" ? b.text : "")).join("") }),
+				role: "assistant",
+				content,
+				...(calls.length && { tool_calls: calls }),
+				...(model.echoReasoning && {
+					reasoning_content: m.content.map((b) => (wrote(model, m) && b.type === "thinking" ? b.text : "")).join(""),
+				}),
 			});
 		}
 		showImages();
 		const effort = effortOf(thinking, model);
 		return {
-			model: model.id, messages: out, stream: true, stream_options: { include_usage: true }, max_tokens: model.maxOutput,
-			...(tools.length && { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })) }),
+			model: model.id,
+			messages: out,
+			stream: true,
+			stream_options: { include_usage: true },
+			max_tokens: model.maxOutput,
+			...(tools.length && {
+				tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })),
+			}),
 			...(effort && { reasoning_effort: effort }),
 		};
 	},
@@ -92,10 +107,14 @@ export const completions: Wire = {
 				if (why) stop = why === "length" ? "length" : why === "tool_calls" ? "tools" : "end";
 			},
 			finish: () => ({
-				usage, stop,
+				usage,
+				stop,
 				content: [
-					...(thinking ? [{ type: "thinking" as const, text: thinking }] : []), ...(text ? [{ type: "text" as const, text }] : []),
-					...calls.filter((c) => c.name).map((c) => ({ type: "toolCall" as const, id: c.id, name: c.name, arguments: parseArguments(c.input) })),
+					...(thinking ? [{ type: "thinking" as const, text: thinking }] : []),
+					...(text ? [{ type: "text" as const, text }] : []),
+					...calls
+						.filter((c) => c.name)
+						.map((c) => ({ type: "toolCall" as const, id: c.id, name: c.name, arguments: parseArguments(c.input) })),
 				],
 			}),
 		};

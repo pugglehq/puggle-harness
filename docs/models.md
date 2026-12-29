@@ -8,6 +8,7 @@ time. Keys and sign-ins are in the system's keychain, never in the app's files.
 | **Claude Code** | The Claude Code program on this device, signed in to your Claude plan |
 | **ChatGPT** | Your ChatGPT plan, in the browser or with a code |
 | **OpenCode Go** | A key from opencode.ai, or `OPENCODE_API_KEY` |
+| **Fireworks Nexus** | A key from nexus.fireworks.ai, or `FIREWORKS_API_KEY` |
 | **Anthropic API** | A key from the Claude Console, or `ANTHROPIC_API_KEY` |
 
 A variable counts only when nothing is signed in, and only if the app was started from a shell that has it.
@@ -35,6 +36,14 @@ Claude Code brings its own agent loop. In its sessions:
 With an **Anthropic API** key, Claude runs in this app's own loop, with everything.
 
 If you distribute an app that runs Claude Code, read Anthropic's conditions first.
+
+## Fireworks Nexus
+
+A [Nexus](https://nexus.fireworks.ai) key (`fw_…`) gives **Nexus Auto**, which picks a model for each request, and the
+open models Fireworks serves, under their full IDs. Requests carry the app's own name, and a key is for its owner only:
+[Fireworks' terms](https://fireworks.ai/terms-of-service) do not allow sharing a plan. Fireworks publishes no API for a
+plan's usage, so the meter shows the session's cost at Fireworks' listed prices (none for Nexus Auto), and the plan's
+own usage stays on [nexus.fireworks.ai](https://nexus.fireworks.ai/home).
 
 ## Your own provider: models.json
 

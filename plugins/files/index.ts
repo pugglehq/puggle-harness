@@ -31,9 +31,16 @@ export default definePlugin((host) => {
 		await p.machine.write(p.path(path), new TextEncoder().encode(text));
 	});
 	host.method("files.find", ({ sessionId, text }) => find(sessionId, text ?? "", 30));
-	host.contribute(Mentions, "file", {
-		title: "Files", icon: "file",
-		// The path in the text says it all: nothing to expand.
-		find: async (query, session) => (session ? (await find(session.id, query, 7)).map((f) => ({ id: f, label: f, detail: f.split("/").pop() })) : []),
-	}, { order: -1 });
+	host.contribute(
+		Mentions,
+		"file",
+		{
+			title: "Files",
+			icon: "file",
+			// The path in the text says it all: nothing to expand.
+			find: async (query, session) =>
+				session ? (await find(session.id, query, 7)).map((f) => ({ id: f, label: f, detail: f.split("/").pop() })) : [],
+		},
+		{ order: -1 },
+	);
 });

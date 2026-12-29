@@ -4,7 +4,7 @@
  */
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, extname, isAbsolute, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import * as api from "./api.ts";
 import type { Host, Paths, PluginRow, Registry, Service, Store } from "./api.ts";
 import { errorText, newId } from "./util.ts";
@@ -14,11 +14,28 @@ import type { Workers } from "./workers.ts";
 (globalThis as any).__puggle = api;
 
 /** The main process, as a session's process reaches it. */
-export interface Main { call(method: string, params: any): Promise<any>; service(name: string, method: string, args: any[]): Promise<any>; ask(plugin: string, question: object): Promise<any>; }
+export interface Main {
+	call(method: string, params: any): Promise<any>;
+	service(name: string, method: string, args: any[]): Promise<any>;
+	ask(plugin: string, question: object): Promise<any>;
+}
 
-interface Slot { value: any; plugin: string; layer: number; order: number; sequence: number }
-interface Loaded extends Built { row: PluginRow; unload: (() => unknown)[] }
-interface Built { hash: string; engine?: string; page?: string }
+interface Slot {
+	value: any;
+	plugin: string;
+	layer: number;
+	order: number;
+	sequence: number;
+}
+interface Loaded extends Built {
+	row: PluginRow;
+	unload: (() => unknown)[];
+}
+interface Built {
+	hash: string;
+	engine?: string;
+	page?: string;
+}
 
 const LAYERS = ["builtin", "personal", "project"] as const;
 
@@ -38,7 +55,11 @@ export class Kernel {
 	main?: Main;
 	session?: string;
 
-	constructor(readonly store: Store, readonly paths: Paths, private send: (event: { type: string; [key: string]: any }) => void) {
+	constructor(
+		readonly store: Store,
+		readonly paths: Paths,
+		private send: (event: { type: string; [key: string]: any }) => void,
+	) {
 		this.serve("process.held", () => this.holds);
 	}
 
@@ -83,7 +104,10 @@ export class Kernel {
 	use<T>({ service, main }: Service<T>): T {
 		if (main && this.main) {
 			const { main: far } = this;
-			return new Proxy({}, { get: (_, method) => (method === "then" ? undefined : (...args: any[]) => far.service(service, String(method), args)) }) as T;
+			return new Proxy(
+				{},
+				{ get: (_, method) => (method === "then" ? undefined : (...args: any[]) => far.service(service, String(method), args)) },
+			) as T;
 		}
 		const slot = this.services.get(service)?.at(-1);
 		if (!slot) throw new Error(`nothing provides "${service}": the plugin that does is off or failed`);
@@ -140,7 +164,8 @@ export class Kernel {
 	private host(row: PluginRow, undo: (() => unknown)[]): Host {
 		const kernel = this;
 		const layer = LAYERS.indexOf(row.layer);
-		const into = (map: Map<string, Slot[]>, key: string, value: any, order?: number) => void undo.push(kernel.put(map, key, { value, plugin: row.name, layer, order: order ?? 0, sequence: ++kernel.sequence }));
+		const into = (map: Map<string, Slot[]>, key: string, value: any, order?: number) =>
+			void undo.push(kernel.put(map, key, { value, plugin: row.name, layer, order: order ?? 0, sequence: ++kernel.sequence }));
 		const host: Host = {
 			name: row.name,
 			folder: row.path,
@@ -166,7 +191,12 @@ export class Kernel {
 			skill: (path) => host.contribute(api.Skills, path, isAbsolute(path) ? path : join(row.path, path)),
 			method: (name, method) => host.contribute(api.Methods, name.includes(".") ? name : `${row.name}.${name}`, method),
 			call: (method, params) => (kernel.main ? kernel.main.call(method, params) : kernel.call(method, params)),
-			inSession: (session, method, params = {}) => (kernel.session === session ? kernel.call(method, params) : kernel.workers ? kernel.workers.call(session, method, params) : Promise.reject(new Error("ask the main process"))),
+			inSession: (session, method, params = {}) =>
+				kernel.session === session
+					? kernel.call(method, params)
+					: kernel.workers
+						? kernel.workers.call(session, method, params)
+						: Promise.reject(new Error("ask the main process")),
 			stopSession: async (session) => void (await kernel.workers?.stop(session)),
 			async everywhere(method, params = {}) {
 				if (kernel.main) return void (await kernel.main.service("kernel", "everywhere", [method, params]));
@@ -210,18 +240,35 @@ export class Kernel {
 		if (!safe) roots.push([join(this.paths.config, "plugins"), "personal"]);
 		const slug = basename(this.paths.config);
 		for (const { folder } of this.store.spaces()) {
-			if (!safe && folder && this.store.get("trust", folder)) roots.push([join(folder, `.${slug === "config" ? api.app.slug : slug}`, "plugins"), "project"]);
+			if (!safe && folder && this.store.get("trust", folder))
+				roots.push([join(folder, `.${slug === "config" ? api.app.slug : slug}`, "plugins"), "project"]);
 		}
 		const found = new Map<string, PluginRow>();
 		for (const [root, layer] of roots) {
 			for (const file of existsSync(root) ? readdirSync(root).sort() : []) {
 				const path = join(root, file);
 				if (file.startsWith(".") || !(statSync(path).isDirectory() || /\.[cm]?[jt]sx?$/.test(file)) || file.endsWith(".d.ts")) continue;
-				const row: PluginRow = { name: basename(file, extname(file)), title: "", description: "", path, layer, enabled: true, requires: [], readme: existsSync(join(path, "README.md")) };
+				const row: PluginRow = {
+					name: basename(file, extname(file)),
+					title: "",
+					description: "",
+					path,
+					layer,
+					enabled: true,
+					requires: [],
+					readme: existsSync(join(path, "README.md")),
+				};
 				try {
 					const manifest = existsSync(join(path, "plugin.json")) ? JSON.parse(readFileSync(join(path, "plugin.json"), "utf8")) : {};
-					Object.assign(row, { name: manifest.name ?? row.name, title: manifest.title ?? row.name, description: manifest.description ?? "", icon: manifest.icon, requires: manifest.requires ?? [] });
-					row.enabled = !off.has(row.name) && (manifest.default !== "off" || !!this.store.get("settings", "enabledPlugins")?.includes(row.name));
+					Object.assign(row, {
+						name: manifest.name ?? row.name,
+						title: manifest.title ?? row.name,
+						description: manifest.description ?? "",
+						icon: manifest.icon,
+						requires: manifest.requires ?? [],
+					});
+					row.enabled =
+						!off.has(row.name) && (manifest.default !== "off" || !!this.store.get("settings", "enabledPlugins")?.includes(row.name));
 					row.source = existsSync(join(path, ".source")) ? readFileSync(join(path, ".source"), "utf8") : undefined;
 				} catch (error) {
 					Object.assign(row, { title: row.name, error: `plugin.json: ${errorText(error)}` });
@@ -234,22 +281,33 @@ export class Kernel {
 
 	/** Loads what is new or changed and drops what is gone. What did not change keeps running. */
 	reload(): Promise<PluginRow[]> {
-		const next = this.reloading.catch(() => {}).then(async () => {
-			const rows = await this.load();
-			await this.workers?.reload();
-			return rows;
-		});
+		const next = this.reloading
+			.catch(() => {})
+			.then(async () => {
+				const rows = await this.load();
+				await this.workers?.reload();
+				return rows;
+			});
 		this.reloading = next;
 		return next;
 	}
 
 	/** What runs here, for the sessions' processes to run too: the last code of each plugin that works. */
-	plan = () => [...this.loaded.values()].map(({ row, hash, engine, page }) => ({ row: { ...row, error: undefined }, built: { hash, engine, page } }));
+	plan = () =>
+		[...this.loaded.values()].map(({ row, hash, engine, page }) => ({ row: { ...row, error: undefined }, built: { hash, engine, page } }));
 
 	private async load(): Promise<PluginRow[]> {
 		const plan: ReturnType<Kernel["plan"]> | undefined = await this.main?.service("kernel", "plan", []);
 		const rows = plan?.map((p) => p.row) ?? this.discover();
-		const built: (Built | undefined | void)[] = plan?.map((p) => p.built) ?? await Promise.all(rows.map((row) => (row.enabled && !row.error ? build(row, this.paths.data, this.paths.builtin).catch((error) => void (row.error = errorText(error))) : undefined)));
+		const built: (Built | undefined | void)[] =
+			plan?.map((p) => p.built) ??
+			(await Promise.all(
+				rows.map((row) =>
+					row.enabled && !row.error
+						? build(row, this.paths.data, this.paths.builtin).catch((error) => void (row.error = errorText(error)))
+						: undefined,
+				),
+			));
 		for (const [name, old] of [...this.loaded]) {
 			const at = rows.findIndex((r) => r.name === name && r.enabled);
 			// One whose new code does not build keeps running as it was.
@@ -275,18 +333,51 @@ export class Kernel {
 				this.loaded.set(row.name, { ...code, row, unload: undo });
 			} catch (error) {
 				// Nothing of a plugin that failed half way stays.
-				for (const step of undo.reverse()) await Promise.resolve().then(step).catch(() => {});
+				for (const step of undo.reverse())
+					await Promise.resolve()
+						.then(step)
+						.catch(() => {});
 				row.page = undefined;
 				row.error = errorText(error);
 				console.error(`[${row.name}]`, error);
 			}
 		}
 		this.rows = rows;
+		if (!this.main) this.checkTypes(rows, built);
 		if (!this.main) {
 			for (const row of rows) if (row.error) this.emit({ type: "notice", level: "error", text: `${row.name}: ${row.error}` });
 			this.emit({ type: "reloaded" });
 		}
 		return rows;
+	}
+
+	/** What the type checker said of each build of a plugin: code that did not change is not checked again. */
+	private typed = new Map<string, string | undefined>();
+	/**
+	 * Checks the types of the plugins of one's own after they run: what it finds is a warning, and a plugin never
+	 * waits for it. The window hears of it with `pluginTypes`.
+	 */
+	private checkTypes(rows: PluginRow[], built: (Built | undefined | void)[]) {
+		const pending: Promise<void>[] = [];
+		for (const [i, row] of rows.entries()) {
+			const hash = built[i]?.hash;
+			if (!hash || row.layer === "builtin" || row.error) continue;
+			if (this.typed.has(hash)) {
+				row.types = this.typed.get(hash);
+				continue;
+			}
+			pending.push(
+				typecheck(row, this.paths.data, this.paths.builtin)
+					.catch(() => undefined)
+					.then((said) => {
+						this.typed.set(hash, said);
+						// The rows of a later reload are other objects: the one of this name and this code gets it.
+						const now = this.rows.find((r) => r.name === row.name && this.loaded.get(r.name)?.hash === hash);
+						if (now) now.types = said;
+					}),
+			);
+		}
+		if (pending.length) void Promise.all(pending).then(() => this.emit({ type: "pluginTypes" }));
 	}
 
 	private async unload(name: string, old: Loaded) {
@@ -304,7 +395,15 @@ export class Kernel {
 
 const first = (folder: string, names: string[]) => names.map((n) => join(folder, n)).find((p) => existsSync(p));
 /** Modules the app shares, so a plugin and the app hold the same React and the same registries. */
-const shared: Record<string, string> = { puggle: "__puggle", "puggle/page": "__page.page", react: "__page.react", "react-dom": "__page.reactDom", "react-dom/client": "__page.reactDomClient", "react/jsx-runtime": "__page.jsx", "react/jsx-dev-runtime": "__page.jsx" };
+const shared: Record<string, string> = {
+	puggle: "__puggle",
+	"puggle/page": "__page.page",
+	react: "__page.react",
+	"react-dom": "__page.reactDom",
+	"react-dom/client": "__page.reactDomClient",
+	"react/jsx-runtime": "__page.jsx",
+	"react/jsx-dev-runtime": "__page.jsx",
+};
 
 /** Bundles a plugin's `index.ts` for the engine and its `page.tsx` for the window, each into one file named by its content. */
 export async function build(row: PluginRow, data: string, builtin = join(row.path, "..")): Promise<Built> {
@@ -324,33 +423,52 @@ export async function build(row: PluginRow, data: string, builtin = join(row.pat
 	const bundle = async (entry: string | undefined, target: "bun" | "browser") => {
 		if (!entry) return;
 		const result = await Bun.build({
-			entrypoints: [entry], target, format: "esm", define: { "process.env.NODE_ENV": '"production"' }, jsx: { runtime: "automatic", development: false } as any,
-			plugins: [{
-				name: "shared",
-				setup(b) {
-					b.onResolve({ filter: /^(puggle(\/page)?|react(-dom)?(\/.+)?)$/ }, ({ path }) => {
-						if (!(path in shared)) throw new Error(`the app does not share ${path}`);
-						return { path, namespace: "shared" };
-					});
-					// A plugin copied out of the app still finds the packages the app has.
-					b.onResolve({ filter: /^[a-z@]/i }, ({ path, importer }) => {
-						if (path.startsWith("bun:") || path.startsWith("node:")) return;
-						for (const from of [importer, import.meta.dir]) try { return { path: Bun.resolveSync(path, /[\\/]$/.test(from) ? from : join(from, "..")) }; } catch {}
-					});
-					// And the built-in plugins that were beside it.
-					b.onResolve({ filter: /^\.\.\// }, ({ path, importer }) => (row.layer === "builtin" || existsSync(join(importer, "..", path)) ? undefined : { path: join(builtin, path.slice(3)) }));
-					b.onLoad({ filter: /.*/, namespace: "shared" }, ({ path }) => ({ contents: `module.exports = globalThis.${shared[path]};`, loader: "js" }));
+			entrypoints: [entry],
+			target,
+			format: "esm",
+			define: { "process.env.NODE_ENV": '"production"' },
+			jsx: { runtime: "automatic", development: false } as any,
+			plugins: [
+				{
+					name: "shared",
+					setup(b) {
+						b.onResolve({ filter: /^(puggle(\/page)?|react(-dom)?(\/.+)?)$/ }, ({ path }) => {
+							if (!(path in shared)) throw new Error(`the app does not share ${path}`);
+							return { path, namespace: "shared" };
+						});
+						// A plugin copied out of the app still finds the packages the app has.
+						b.onResolve({ filter: /^[a-z@]/i }, ({ path, importer }) => {
+							if (path.startsWith("bun:") || path.startsWith("node:")) return;
+							for (const from of [importer, import.meta.dir])
+								try {
+									return { path: Bun.resolveSync(path, /[\\/]$/.test(from) ? from : join(from, "..")) };
+								} catch {}
+						});
+						// And the built-in plugins that were beside it.
+						b.onResolve({ filter: /^\.\.\// }, ({ path, importer }) =>
+							row.layer === "builtin" || existsSync(join(importer, "..", path)) ? undefined : { path: join(builtin, path.slice(3)) },
+						);
+						b.onLoad({ filter: /.*/, namespace: "shared" }, ({ path }) => ({
+							contents: `module.exports = globalThis.${shared[path]};`,
+							loader: "js",
+						}));
+					},
 				},
-			}],
+			],
 			throw: false,
 		});
-		if (!result.success) throw new Error(result.logs.map((l) => `${l.position ? `${basename(l.position.file)}:${l.position.line}: ` : ""}${l.message}`).join("\n") || "it does not build");
+		if (!result.success)
+			throw new Error(
+				result.logs.map((l) => `${l.position ? `${basename(l.position.file)}:${l.position.line}: ` : ""}${l.message}`).join("\n") ||
+					"it does not build",
+			);
 		const main = result.outputs.find((o) => o.kind === "entry-point")!;
 		const style = result.outputs.find((o) => o.path.endsWith(".css"));
 		let code = await main.text();
 		// `import.meta.dir` of a bundled file would be the cache.
 		if (target === "bun") code = code.replaceAll("import.meta.dir", JSON.stringify(folder ? row.path : join(row.path, "..")));
-		if (style) code += `\n;{const s=document.createElement("style");s.dataset.plugin=${JSON.stringify(row.name)};s.textContent=${JSON.stringify(await style.text())};document.head.append(s)}`;
+		if (style)
+			code += `\n;{const s=document.createElement("style");s.dataset.plugin=${JSON.stringify(row.name)};s.textContent=${JSON.stringify(await style.text())};document.head.append(s)}`;
 		const hash = createHash("sha256").update(code).digest("hex").slice(0, 16);
 		const file = join(cache, `${row.name.replace(/[^\w.-]/g, "_")}-${hash}.js`);
 		if (!existsSync(file)) await Bun.write(file, code);
@@ -358,4 +476,72 @@ export async function build(row: PluginRow, data: string, builtin = join(row.pat
 	};
 	const [a, b] = await Promise.all([bundle(engine, "bun"), bundle(page, "browser")]);
 	return { hash: `${row.path}:${a?.hash}`, engine: a?.file, page: b ? basename(b.file) : undefined };
+}
+
+/**
+ * What the type checker says of a plugin's own files. The Bun the app carries checks them the way `bun run check`
+ * checks the app's own; what it finds is a warning, never a reason for the plugin not to run.
+ */
+export async function typecheck(row: PluginRow, data: string, builtin = join(row.path, "..")): Promise<string | undefined> {
+	if (row.layer === "builtin") return;
+	const isFolder = statSync(row.path).isDirectory();
+	const names = (stem: string) => ["ts", "tsx", "js", "mjs", "jsx"].map((e) => `${stem}.${e}`);
+	const entries = (isFolder ? [first(row.path, names("index")), first(row.path, names("page"))] : [row.path]).filter(Boolean) as string[];
+	if (!entries.length) return;
+	// In the app the types are beside the plugins; in the sources they are where they are written.
+	const root = join(builtin, "..");
+	const types = existsSync(join(root, "types")) ? join(root, "types") : root;
+	const modules = join(types, "node_modules");
+	if (!existsSync(join(modules, "bun-types"))) return;
+	const folder = join(data, "build", "types");
+	mkdirSync(folder, { recursive: true });
+	const config = join(folder, `${row.name.replace(/[^\w.-]/g, "_")}.json`);
+	await Bun.write(
+		config,
+		JSON.stringify(
+			{
+				compilerOptions: {
+					target: "ESNext",
+					module: "ESNext",
+					moduleResolution: "bundler",
+					lib: ["ESNext", "DOM", "DOM.Iterable"],
+					jsx: "react-jsx",
+					allowJs: true,
+					strict: true,
+					noEmit: true,
+					skipLibCheck: true,
+					allowImportingTsExtensions: true,
+					types: ["bun-types"],
+					typeRoots: [join(modules, "@types"), modules],
+					paths: { puggle: [join(types, "engine/api.ts")], "puggle/page": [join(types, "page/api.tsx")] },
+				},
+				include: entries,
+			},
+			null,
+			"\t",
+		),
+	);
+	const cwd = dirname(row.path);
+	const checked = Bun.spawn([process.execPath, "check", "--no-pretty", "--no-script", "-p", config], {
+		cwd,
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	// A plugin too big to be checked in time is not waited for: no types said is better than a window that hangs.
+	const timer = setTimeout(() => checked.kill(), 20_000);
+	const [out, err] = await Promise.all([new Response(checked.stdout).text(), new Response(checked.stderr).text()]);
+	await checked.exited;
+	clearTimeout(timer);
+	const said = `${out}\n${err}`
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => /\berror TS\d+:/.test(line));
+	if (!said.length) return;
+	// The paths run from where it ran to the plugin; the plugin's own are enough to find it.
+	const base = statSync(row.path).isDirectory() ? row.path : cwd;
+	const short = said.map((line) => {
+		const m = line.match(/^(.+?)\((\d+),(\d+)\): (error TS\d+: .*)$/);
+		return m ? `${relative(base, resolve(cwd, m[1])).replaceAll("\\", "/")}(${m[2]},${m[3]}): ${m[4]}` : line;
+	});
+	return short.length > 4 ? `${short.slice(0, 4).join("\n")}\nand ${short.length - 4} more` : short.join("\n");
 }

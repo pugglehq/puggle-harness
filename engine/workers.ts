@@ -18,11 +18,12 @@ export function peer(send: (message: Wire) => void, serve: (call: Extract<Wire, 
 	const waiting = new Map<number, { resolve(value: any): void; reject(error: Error): void }>();
 	let next = 0;
 	return {
-		ask: (call: "method" | "service" | "ask", name: string, ...args: any[]) => new Promise<any>((resolve, reject) => {
-			const id = ++next;
-			waiting.set(id, { resolve, reject });
-			send({ id, call, name, args });
-		}),
+		ask: (call: "method" | "service" | "ask", name: string, ...args: any[]) =>
+			new Promise<any>((resolve, reject) => {
+				const id = ++next;
+				waiting.set(id, { resolve, reject });
+				send({ id, call, name, args });
+			}),
 		async receive(message: Wire) {
 			if ("call" in message) {
 				const { id } = message;
@@ -48,7 +49,14 @@ export function peer(send: (message: Wire) => void, serve: (call: Extract<Wire, 
 	};
 }
 
-interface Worker { child: Bun.Subprocess; peer: ReturnType<typeof peer>; ready: Promise<void>; running: boolean; used: number; ending: boolean }
+interface Worker {
+	child: Bun.Subprocess;
+	peer: ReturnType<typeof peer>;
+	ready: Promise<void>;
+	running: boolean;
+	used: number;
+	ending: boolean;
+}
 
 /** An idle session's process ends after this. The next message starts another in a few hundredths of a second. */
 const IDLE = Number(process.env.PUGGLE_IDLE ?? 600_000);
@@ -60,7 +68,13 @@ export class Workers {
 	private env: Record<string, string | undefined>;
 	private timer: Timer;
 
-	constructor(home: string | undefined, builtin: string, private serve: (session: string, call: Extract<Wire, { call: string }>) => Promise<any>, private onEvent: (event: any) => void, private onEnd: (session: string, why: string) => void) {
+	constructor(
+		home: string | undefined,
+		builtin: string,
+		private serve: (session: string, call: Extract<Wire, { call: string }>) => Promise<any>,
+		private onEvent: (event: any) => void,
+		private onEnd: (session: string, why: string) => void,
+	) {
 		this.env = { ...process.env, PUGGLE_HOME: home, PUGGLE_PLUGINS: builtin };
 		this.timer = setInterval(() => this.rest(), Math.min(30_000, IDLE));
 		this.timer.unref();
@@ -74,10 +88,18 @@ export class Workers {
 		const ready = Promise.withResolvers<void>();
 		ready.promise.catch(() => {});
 		const worker: Worker = {
-			ready: ready.promise, running: false, used: Date.now(), ending: false,
-			peer: peer((m) => worker.child.send(m), (call) => this.serve(session, call)),
+			ready: ready.promise,
+			running: false,
+			used: Date.now(),
+			ending: false,
+			peer: peer(
+				(m) => worker.child.send(m),
+				(call) => this.serve(session, call),
+			),
 			child: Bun.spawn([process.execPath, Bun.main.endsWith(".js") ? Bun.main : join(import.meta.dir, "main.ts")], {
-				env: { ...this.env, PUGGLE_SESSION: session, PUGGLE_PATH: path }, stdio: ["ignore", "ignore", "inherit"], serialization: "advanced",
+				env: { ...this.env, PUGGLE_SESSION: session, PUGGLE_PATH: path },
+				stdio: ["ignore", "ignore", "inherit"],
+				serialization: "advanced",
 				ipc: (message: Wire) => {
 					if ("ready" in message) return ready.resolve();
 					if ("event" in message) {
@@ -115,7 +137,13 @@ export class Workers {
 	async stop(session: string): Promise<void> {
 		const worker = this.all.get(session);
 		if (!worker) return;
-		const heard = await Promise.race([this.call(session, "agent.stop", {}).then(() => true, () => true), Bun.sleep(DEAF).then(() => false)]);
+		const heard = await Promise.race([
+			this.call(session, "agent.stop", {}).then(
+				() => true,
+				() => true,
+			),
+			Bun.sleep(DEAF).then(() => false),
+		]);
 		if (heard || this.all.get(session) !== worker) return;
 		worker.child.kill("SIGKILL");
 		await worker.child.exited;
@@ -124,10 +152,12 @@ export class Workers {
 
 	/** Plugins changed: a session at work loads them now, any other with its next process. */
 	async reload(): Promise<void> {
-		await Promise.all([...this.all].map(async ([session, w]) => {
-			if (w.running || w.peer.asking) await w.ready.then(() => w.peer.ask("method", "plugins.reload")).catch(() => {});
-			else this.end(session);
-		}));
+		await Promise.all(
+			[...this.all].map(async ([session, w]) => {
+				if (w.running || w.peer.asking) await w.ready.then(() => w.peer.ask("method", "plugins.reload")).catch(() => {});
+				else this.end(session);
+			}),
+		);
 	}
 
 	end(session: string) {

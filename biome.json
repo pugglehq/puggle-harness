@@ -1,0 +1,63 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"includes": [
+			"engine/**",
+			"page/**",
+			"plugins/**",
+			"scripts/**",
+			"tests/**",
+			"examples/**",
+			"!**/dist",
+			"!**/*.json",
+			"!**/*.css",
+			"!**/*.html",
+			"!**/*.md"
+		]
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"lineWidth": 140
+	},
+	"javascript": {
+		"formatter": {
+			"quoteStyle": "double",
+			"trailingCommas": "all",
+			"semicolons": "always",
+			"arrowParentheses": "always"
+		}
+	},
+	"assist": {
+		"enabled": false
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended",
+			"suspicious": {
+				"noExplicitAny": "off",
+				"noAssignInExpressions": "off",
+				"noArrayIndexKey": "off",
+				"noControlCharactersInRegex": "off",
+				"useIterableCallbackReturn": "off",
+				"noConfusingVoidType": "off"
+			},
+			"style": {
+				"noNonNullAssertion": "off"
+			},
+			"complexity": {
+				"noCommaOperator": "off"
+			},
+			"performance": {
+				"useDomNodeTextContent": "off"
+			},
+			"a11y": "warn"
+		}
+	}
+}

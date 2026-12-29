@@ -45,7 +45,20 @@ export const local = (): Machine => ({
 	},
 	async list(path) {
 		const rows = await readdir(path, { withFileTypes: true });
-		return sorted(await Promise.all(rows.map(async (r) => ({ name: r.name, dir: r.isDirectory() || (r.isSymbolicLink() && (await stat(join(path, r.name)).then((s) => s.isDirectory(), () => false))) }))));
+		return sorted(
+			await Promise.all(
+				rows.map(async (r) => ({
+					name: r.name,
+					dir:
+						r.isDirectory() ||
+						(r.isSymbolicLink() &&
+							(await stat(join(path, r.name)).then(
+								(s) => s.isDirectory(),
+								() => false,
+							))),
+				})),
+			),
+		);
 	},
 	files: async (folder) => listFiles(async (command) => run([await bash(), "-c", command], { cwd: folder }), !!(await findProgram("rg"))),
 	async terminal(folder) {
@@ -54,9 +67,19 @@ export const local = (): Machine => ({
 	},
 });
 
-export const sorted = (rows: { name: string; dir: boolean }[]) => rows.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+export const sorted = (rows: { name: string; dir: boolean }[]) =>
+	rows.sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
 export async function listFiles(run: (command: string) => Promise<Uint8Array>, rg = false): Promise<string[]> {
 	const find = "find . -type f -not -path '*/.git/*' -not -path '*/node_modules/*' | head -60000";
-	const text = decode(await run(rg ? `rg --files --hidden -g '!.git' | head -60000` : `git -c core.quotePath=false ls-files -co --exclude-standard 2>/dev/null || ${find}`));
-	return text.split("\n").filter(Boolean).map((l) => l.replace(/^\.\//, ""));
+	const text = decode(
+		await run(
+			rg
+				? `rg --files --hidden -g '!.git' | head -60000`
+				: `git -c core.quotePath=false ls-files -co --exclude-standard 2>/dev/null || ${find}`,
+		),
+	);
+	return text
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => l.replace(/^\.\//, ""));
 }

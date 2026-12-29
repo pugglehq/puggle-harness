@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { page, pictures } from "./page.ts";
 import { said } from "./world.ts";
+import type { EntryData } from "../engine/api.ts";
 
 // Steps run in the page: they see `u`, `document` and `__NATIVE__`, and nothing of this file.
 declare const __NATIVE__: any[], __EMIT__: (e: any) => void;
@@ -24,20 +25,31 @@ t("a session from its first message to its changes", async () => {
 		// A small change shows by itself.
 		await u.find(".diff-line.add", "const b = 3;");
 		await u.find(".hljs-keyword");
-		return { answer: answer.querySelector("strong").textContent, title: document.querySelector(".title")!.textContent, tab: u.texts(".tab.on"), cells: u.texts("td") };
+		return {
+			answer: answer.querySelector("strong").textContent,
+			title: document.querySelector(".title")!.textContent,
+			tab: u.texts(".tab.on"),
+			cells: u.texts("td"),
+		};
 	});
 	expect(r).toEqual({ answer: "Two", title: "make a file", tab: ["make a file"], cells: ["1", "2"] });
 });
 
 t("a model's HTML stays text, and its links do nothing dangerous", async () => {
-	await using p = await page(() => "<img src=x onerror='window.HACKED=1'> <script>window.HACKED=1</script> [a](javascript:window.HACKED=1)");
+	await using p = await page(
+		() => "<img src=x onerror='window.HACKED=1'> <script>window.HACKED=1</script> [a](javascript:window.HACKED=1)",
+	);
 	const r = await p.run("safe", async (u) => {
 		await u.type(".composer textarea", "x");
 		await u.key("Enter");
 		const answer = await u.find(".answer .markdown");
 		answer.querySelector("a")?.click();
 		await u.wait(100);
-		return { hacked: !!(window as any).HACKED, images: answer.querySelectorAll("img").length, opened: __NATIVE__.filter((n) => n[0] === "openUrl").length };
+		return {
+			hacked: !!(window as any).HACKED,
+			images: answer.querySelectorAll("img").length,
+			opened: __NATIVE__.filter((n) => n[0] === "openUrl").length,
+		};
 	});
 	expect(r).toEqual({ hacked: false, images: 0, opened: 0 });
 });
@@ -104,11 +116,21 @@ t("the command bar pays no heed to accents", async () => {
 		}
 		return found;
 	});
-	expect(r).toEqual([["Sessions", "Translate the São Paulo menü"], ["Sessions", "Fix the cafe page"], ["Sessions", "Translate the São Paulo menü"]]);
+	expect(r).toEqual([
+		["Sessions", "Translate the São Paulo menü"],
+		["Sessions", "Fix the cafe page"],
+		["Sessions", "Translate the São Paulo menü"],
+	]);
 });
 
 t("the command bar, mentions and messages of other agents", async () => {
-	await using p = await page((b) => (said(b) === "delegate" ? { tool: "subagent", input: { name: "Helper", task: "t", background: true } } : said(b) === "t" ? "All **done**" : "fine"));
+	await using p = await page((b) =>
+		said(b) === "delegate"
+			? { tool: "subagent", input: { name: "Helper", task: "t", background: true } }
+			: said(b) === "t"
+				? "All **done**"
+				: "fine",
+	);
 	const a = await p.session();
 	await p.ask(a, "the redirect loses its state");
 	const b = await p.session();
@@ -151,9 +173,15 @@ export default definePage((page) => {
 });`;
 	await Bun.write(join(p.root, "ready/page.tsx"), code);
 	await Bun.write(join(p.root, "ready/big.tsx"), `export const Big = ({ text }: { text: string }) => <h2 id="big">{text}</h2>;`);
-	await Bun.write(join(p.root, "ready/index.ts"), `import { definePlugin } from "puggle"; export default definePlugin((host) => { host.method("double", (n) => n * 2); host.method("install", () => {}); host.tool({ name: "dice", description: "", parameters: {}, run: () => "six" }); });`);
-	writeFileSync(join(p.root, "config/plugins/installer.ts"), `import { definePlugin } from "puggle"; import { cpSync, rmSync } from "node:fs";
-export default definePlugin((host) => { host.method("add", async () => { cpSync(${JSON.stringify(join(p.root, "ready"))}, host.paths.config + "/plugins/mine", { recursive: true }); await host.call("plugins.reload"); }); host.method("drop", async () => { rmSync(host.paths.config + "/plugins/mine", { recursive: true }); await host.call("plugins.reload"); }); });`);
+	await Bun.write(
+		join(p.root, "ready/index.ts"),
+		`import { definePlugin } from "puggle"; export default definePlugin((host) => { host.method("double", (n) => n * 2); host.method("install", () => {}); host.tool({ name: "dice", description: "", parameters: {}, run: () => "six" }); });`,
+	);
+	writeFileSync(
+		join(p.root, "config/plugins/installer.ts"),
+		`import { definePlugin } from "puggle"; import { cpSync, rmSync } from "node:fs";
+export default definePlugin((host) => { host.method("add", async () => { cpSync(${JSON.stringify(join(p.root, "ready"))}, host.paths.config + "/plugins/mine", { recursive: true }); await host.call("plugins.reload"); }); host.method("drop", async () => { rmSync(host.paths.config + "/plugins/mine", { recursive: true }); await host.call("plugins.reload"); }); });`,
+	);
 	await p.call("plugins.reload");
 	const r = await p.run("plugin", async (u) => {
 		await u.click(".tab-main", "hello");
@@ -184,13 +212,39 @@ export default definePlugin((host) => { host.method("add", async () => { cpSync(
 		await u.call("installer.drop");
 		await u.gone("#foot");
 		await u.gone("#whole");
-		return { panel, field, entry, card, color, wrapped: document.querySelectorAll(".wrapped").length, answers: document.querySelectorAll(".answer").length > 0 };
+		return {
+			panel,
+			field,
+			entry,
+			card,
+			color,
+			wrapped: document.querySelectorAll(".wrapped").length,
+			answers: document.querySelectorAll(".answer").length > 0,
+		};
 	});
 	expect(r).toEqual({ panel: "hello 42", field: "wave", entry: "drawn", card: "six", color: "rgb(1, 2, 3)", wrapped: 0, answers: true });
 });
 
 t("things, boards and a space's instructions", async () => {
-	await using p = await page((b) => (said(b) === "draw" ? { tool: "things", input: { action: "make", kind: "board", title: "Plan", data: { shapes: [{ id: "1", type: "rect", x: 20, y: 30, w: 130, h: 60, text: "Folder" }, { id: "2", type: "rect", x: 240, y: 30, w: 130, h: 60, text: "Index", color: "#246d8c" }, { id: "3", type: "arrow", x: 155, y: 60, w: 80, h: 0 }] } } } : "ok"));
+	await using p = await page((b) =>
+		said(b) === "draw"
+			? {
+					tool: "things",
+					input: {
+						action: "make",
+						kind: "board",
+						title: "Plan",
+						data: {
+							shapes: [
+								{ id: "1", type: "rect", x: 20, y: 30, w: 130, h: 60, text: "Folder" },
+								{ id: "2", type: "rect", x: 240, y: 30, w: 130, h: 60, text: "Index", color: "#246d8c" },
+								{ id: "3", type: "arrow", x: 155, y: 60, w: 80, h: 0 },
+							],
+						},
+					},
+				}
+			: "ok",
+	);
 	const s = await p.session();
 	await p.ask(s, "draw");
 	const r = await p.run("board", async (u) => {
@@ -206,7 +260,9 @@ t("things, boards and a space's instructions", async () => {
 		await u.type(".thing-dialog .editor", "Be brief.");
 		await u.click(".thing-dialog .button", "Save");
 		await u.find(".thing-dialog .markdown", "Be brief.");
-		return (await u.call("things.inEffect", { kind: "instructions", sessionId: (await u.call("app.state")).sessions[0].id })).map((x: any) => x.data.text);
+		return (await u.call("things.inEffect", { kind: "instructions", sessionId: (await u.call("app.state")).sessions[0].id })).map(
+			(x: any) => x.data.text,
+		);
 	});
 	expect(r).toEqual(["Be brief."]);
 });
@@ -220,12 +276,18 @@ t("a terminal drawn by Ghostty", async () => {
 		await u.click(".titlebar [aria-label=Terminal]");
 		await u.find(".terminal canvas");
 		const id = (await u.call("app.state")).sessions[0].id;
-		const [{ id: terminal }] = await u.until(async () => { const l = await u.call("terminal.list", { sessionId: id }); return l.length && l; });
+		const [{ id: terminal }] = await u.until(async () => {
+			const l = await u.call("terminal.list", { sessionId: id });
+			return l.length && l;
+		});
 		await u.wait(300);
 		await u.call("terminal.write", { id: terminal, text: "printf '\\033[32mgreen\\033[0m '; stty size\n" });
 		await u.until(async () => /\d+ \d+\r?\n/.test(atob(await u.call("terminal.scrollback", { id: terminal }))));
 		await u.wait(300);
-		return atob(await u.call("terminal.scrollback", { id: terminal })).match(/green\S* (\d+) (\d+)/)?.slice(1).map(Number);
+		return atob(await u.call("terminal.scrollback", { id: terminal }))
+			.match(/green\S* (\d+) (\d+)/)
+			?.slice(1)
+			.map(Number);
 	});
 	expect(r[0]).toBeGreaterThan(24); // it took the panel's height
 });
@@ -234,7 +296,21 @@ t("a long session stays quick", async () => {
 	await using p = await page();
 	const s = await p.session();
 	p.kernel.store.sql.transaction(() => {
-		for (let i = 0; i < 4000; i++) p.kernel.store.append(s, { kind: "message", message: i % 2 ? { role: "assistant", provider: "p", model: "m", stop: "end", usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 0 }, content: [{ type: "text", text: `Answer **${i}** with \`code\` and text. `.repeat(12) }] } : { role: "user", content: [{ type: "text", text: `Question ${i}` }] } });
+		for (let i = 0; i < 4000; i++)
+			p.kernel.store.append(s, {
+				kind: "message",
+				message:
+					i % 2
+						? {
+								role: "assistant",
+								provider: "p",
+								model: "m",
+								stop: "end",
+								usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 0 },
+								content: [{ type: "text", text: `Answer **${i}** with \`code\` and text. `.repeat(12) }],
+							}
+						: { role: "user", content: [{ type: "text", text: `Question ${i}` }] },
+			});
 	})();
 	p.kernel.store.updateSession(s, { title: "long" });
 	const r = await p.run("long", async (u) => {
@@ -254,7 +330,12 @@ t("a long session stays quick", async () => {
 			worst = Math.max(worst, performance.now() - at);
 			total += performance.now() - at;
 		}
-		return { open: Math.round(open), mean: +(total / 600).toFixed(2), worst: +worst.toFixed(1), rows: document.querySelectorAll(".row").length };
+		return {
+			open: Math.round(open),
+			mean: +(total / 600).toFixed(2),
+			worst: +worst.toFixed(1),
+			rows: document.querySelectorAll(".row").length,
+		};
 	});
 	console.log("long session:", r);
 	expect(r.open).toBeLessThan(1000);
@@ -265,19 +346,34 @@ t("projects, activity, tabs and panels", async () => {
 	await using p = await page((b) => {
 		const last = b.messages.at(-1);
 		if (said(b) === "Redesign the pricing page") return { tool: "read", input: { path: "README.md" } };
-		if (last.role === "tool" && b.messages.filter((m: any) => m.role === "tool").length === 1) return { tool: "edit", input: { path: "src/Checkout.tsx", edits: [{ oldText: "pay} />", newText: "confirm} />\n\t\t{canPay && <ApplePay onPay={confirm} />}" }] } };
-		if (last.role === "tool" && b.messages.filter((m: any) => m.role === "tool").length === 2) return { tool: "bash", input: { command: "printf 'ok 1\\nok 2\\nok 3\\nok 4\\n12 passed'" } };
+		if (last.role === "tool" && b.messages.filter((m: any) => m.role === "tool").length === 1)
+			return {
+				tool: "edit",
+				input: {
+					path: "src/Checkout.tsx",
+					edits: [{ oldText: "pay} />", newText: "confirm} />\n\t\t{canPay && <ApplePay onPay={confirm} />}" }],
+				},
+			};
+		if (last.role === "tool" && b.messages.filter((m: any) => m.role === "tool").length === 2)
+			return { tool: "bash", input: { command: "printf 'ok 1\\nok 2\\nok 3\\nok 4\\n12 passed'" } };
 		if (said(b) === "Roll out the new region") return { tool: "bash", input: { command: "sleep 20" } };
 		return "Apple Pay shows on supported devices and the card form still works everywhere else:\n\n- `ApplePay` sits above the form\n- **both** ways are covered by tests";
 	});
 	mkdirSync(join(p.folder, "src"));
 	writeFileSync(join(p.folder, "README.md"), "a\nb\nc\n");
-	writeFileSync(join(p.folder, "src/Checkout.tsx"), "export const Checkout = () => (\n\t<Sheet open={open}>\n\t\t<CardForm onSubmit={pay} />\n\t</Sheet>\n);\n");
+	writeFileSync(
+		join(p.folder, "src/Checkout.tsx"),
+		"export const Checkout = () => (\n\t<Sheet open={open}>\n\t\t<CardForm onSubmit={pay} />\n\t</Sheet>\n);\n",
+	);
 	Bun.spawnSync(["sh", "-c", "git init -q; git add .; git -c user.name=t -c user.email=t@t commit -qm first"], { cwd: p.folder });
 	const other = join(p.root, "infra");
 	mkdirSync(other);
 	const spaceId = p.kernel.store.spaces()[0].id;
-	const make = async (folder: string | undefined, title: string, provider = "test") => { const s = (await p.call("session.create", { spaceId, folder, provider: "test", model: "m", title })).id; p.kernel.store.sql.query("UPDATE sessions SET provider=? WHERE id=?").run(provider, s); return s; };
+	const make = async (folder: string | undefined, title: string, provider = "test") => {
+		const s = (await p.call("session.create", { spaceId, folder, provider: "test", model: "m", title })).id;
+		p.kernel.store.sql.query("UPDATE sessions SET provider=? WHERE id=?").run(provider, s);
+		return s;
+	};
 	const child = await make(p.folder, "Helper");
 	const main = await make(p.folder, "Redesign the pricing page");
 	p.kernel.store.sql.query("UPDATE sessions SET parent_id=? WHERE id=?").run(main, child);
@@ -300,28 +396,65 @@ t("projects, activity, tabs and panels", async () => {
 		await u.find(".terminal canvas");
 		const cards = [...document.querySelectorAll(".side > .card-surface")].map((e) => e.getBoundingClientRect());
 		await u.wait(900);
-		return { outcomes, projects: u.texts(".project-head"), working: document.querySelectorAll(".tab .dots").length, news: document.querySelectorAll(".tab .dotted").length, layers: document.querySelectorAll(".tab .layers").length, stacked: cards.length === 2 && cards[1].top > cards[0].bottom, eye: !!document.querySelector(".icon-button.news") };
+		return {
+			outcomes,
+			projects: u.texts(".project-head"),
+			working: document.querySelectorAll(".tab .dots").length,
+			news: document.querySelectorAll(".tab .dotted").length,
+			layers: document.querySelectorAll(".tab .layers").length,
+			stacked: cards.length === 2 && cards[1].top > cards[0].bottom,
+			eye: !!document.querySelector(".icon-button.news"),
+		};
 	};
 	const r = await p.run("window-light", steps);
-	expect(r).toEqual({ outcomes: ["3 lines", "+2 −1", "5 lines"], projects: ["infra", "project", "No folder"], working: 1, news: 1, layers: 1, stacked: true, eye: true });
+	expect(r).toEqual({
+		outcomes: ["3 lines", "+2 −1", "5 lines"],
+		projects: ["infra", "project", "No folder"],
+		working: 1,
+		news: 1,
+		layers: 1,
+		stacked: true,
+		eye: true,
+	});
 	await p.run("window-dark", steps, { settings: { theme: "dark" } });
-	const recent = await p.run("start", async (u) => { await u.find(".recent button"); return u.texts(".recent .tab-title").length; }, { settings: { theme: "dark" } });
+	const recent = await p.run(
+		"start",
+		async (u) => {
+			await u.find(".recent button");
+			return u.texts(".recent .tab-title").length;
+		},
+		{ settings: { theme: "dark" } },
+	);
 	expect(recent).toBe(4);
-	await p.run("start-light", async (u) => { await u.find(".recent button"); }, { settings: { theme: "light" } });
-	const activity = await p.run("activity", async (u) => {
-		await u.click(".tab-main", "Redesign");
-		await u.click("[aria-label=Activity]");
-		await u.find(".detailed");
-		return { groups: u.texts(".project-head") };
-	}, { settings: { theme: "dark" } });
+	await p.run(
+		"start-light",
+		async (u) => {
+			await u.find(".recent button");
+		},
+		{ settings: { theme: "light" } },
+	);
+	const activity = await p.run(
+		"activity",
+		async (u) => {
+			await u.click(".tab-main", "Redesign");
+			await u.click("[aria-label=Activity]");
+			await u.find(".detailed");
+			return { groups: u.texts(".project-head") };
+		},
+		{ settings: { theme: "dark" } },
+	);
 	expect(activity.groups).toEqual(["Working", "Done", "Idle"]);
-	const tabs = await p.run("tabs", async (u) => {
-		await u.key("k", { metaKey: true });
-		await u.type(".palette input", "Redesign");
-		await u.key("Enter");
-		await u.find(".answer", "Apple Pay");
-		return u.texts(".strip .tab-title");
-	}, { settings: { theme: "light", sidebar: false } });
+	const tabs = await p.run(
+		"tabs",
+		async (u) => {
+			await u.key("k", { metaKey: true });
+			await u.type(".palette input", "Redesign");
+			await u.key("Enter");
+			await u.find(".answer", "Apple Pay");
+			return u.texts(".strip .tab-title");
+		},
+		{ settings: { theme: "light", sidebar: false } },
+	);
 	expect(tabs).toEqual(["Write migration tests", "Redesign the pricing page"]);
 	await p.call("session.stop", { sessionId: busy });
 });
@@ -333,11 +466,22 @@ t("title bars are in line with the window's buttons", async () => {
 	// Where macOS draws them: app/src/main.rs places them.
 	const lights = `addEventListener("load", () => { for (const [i, c] of ["#ec6a5e", "#f4bf4f", "#61c554"].entries()) document.body.append(Object.assign(document.createElement("i"), { style: "position:fixed;z-index:99;width:14px;height:14px;border-radius:50%;top:19px;left:" + (19 + i * 23) + "px;background:" + c })); });`;
 	for (const sidebar of [true, false]) {
-		const r = await p.run(`bar-${sidebar ? "open" : "hidden"}`, async (u) => {
-			if (document.querySelector(".tab-main")) await u.click(".tab-main", "hi");
-			const toggle = (await u.find("[aria-label='Show or hide the sidebar']")).getBoundingClientRect();
-			return { y: toggle.top + toggle.height / 2, free: toggle.left >= 19 + 2 * 23 + 14 + 6, bars: [...document.querySelectorAll(document.querySelector(".topbar") ? ".topbar" : ".titlebar")].map((e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; }) };
-		}, { before: lights, settings: { theme: "dark", sidebar } });
+		const r = await p.run(
+			`bar-${sidebar ? "open" : "hidden"}`,
+			async (u) => {
+				if (document.querySelector(".tab-main")) await u.click(".tab-main", "hi");
+				const toggle = (await u.find("[aria-label='Show or hide the sidebar']")).getBoundingClientRect();
+				return {
+					y: toggle.top + toggle.height / 2,
+					free: toggle.left >= 19 + 2 * 23 + 14 + 6,
+					bars: [...document.querySelectorAll(document.querySelector(".topbar") ? ".topbar" : ".titlebar")].map((e) => {
+						const b = e.getBoundingClientRect();
+						return b.top + b.height / 2;
+					}),
+				};
+			},
+			{ before: lights, settings: { theme: "dark", sidebar } },
+		);
 		expect(r).toEqual({ y: 26, free: true, bars: r.bars.map(() => 26) });
 	}
 });
@@ -346,23 +490,45 @@ t("menus stay inside the window, with every text whole", async () => {
 	await using p = await page();
 	await p.call("login.start", { provider: "opencode-go", method: "api-key", key: "k" });
 	for (const size of [undefined, [700, 460]]) {
-		const r = await p.run(`menu${size ? "-small" : ""}`, async (u) => {
-			const out: any = {};
-			for (const button of [...document.querySelectorAll<HTMLElement>(".composer-bar .pill")]) {
-				button.click();
-				await u.find(".surface");
-				await u.wait(80);
-				const box = document.querySelector(".surface")!.getBoundingClientRect();
-				const wide = [...document.querySelectorAll<HTMLElement>(".surface .levels, .surface .levels button")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
-				const field = document.querySelector(".surface input")?.getBoundingClientRect();
-				out[button.title || "place"] = { inside: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth, wide, field: !field || (field.top >= box.top && field.bottom <= box.bottom) };
-				if (button !== [...document.querySelectorAll(".composer-bar .pill")].at(-1)) document.querySelector(".surface")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-				await u.wait(50);
-			}
-			const [card, composer] = [document.querySelector(".card-surface")!.getBoundingClientRect(), document.querySelector(".composer")!.getBoundingClientRect()];
-			out.composer = { inside: composer.left >= card.left && composer.right <= card.right && document.querySelector<HTMLElement>(".composer-bar")!.scrollWidth <= document.querySelector<HTMLElement>(".composer-bar")!.clientWidth, wide: [], field: true };
-			return Object.values(out);
-		}, { settings: { theme: "dark" }, size: size as any });
+		const r = await p.run(
+			`menu${size ? "-small" : ""}`,
+			async (u) => {
+				const out: any = {};
+				for (const button of [...document.querySelectorAll<HTMLElement>(".composer-bar .pill")]) {
+					button.click();
+					await u.find(".surface");
+					await u.wait(80);
+					const box = document.querySelector(".surface")!.getBoundingClientRect();
+					const wide = [...document.querySelectorAll<HTMLElement>(".surface .levels, .surface .levels button")]
+						.filter((e) => e.scrollWidth > e.clientWidth + 1)
+						.map((e) => e.textContent);
+					const field = document.querySelector(".surface input")?.getBoundingClientRect();
+					out[button.title || "place"] = {
+						inside: box.top >= 0 && box.left >= 0 && box.bottom <= innerHeight && box.right <= innerWidth,
+						wide,
+						field: !field || (field.top >= box.top && field.bottom <= box.bottom),
+					};
+					if (button !== [...document.querySelectorAll(".composer-bar .pill")].at(-1))
+						document.querySelector(".surface")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+					await u.wait(50);
+				}
+				const [card, composer] = [
+					document.querySelector(".card-surface")!.getBoundingClientRect(),
+					document.querySelector(".composer")!.getBoundingClientRect(),
+				];
+				out.composer = {
+					inside:
+						composer.left >= card.left &&
+						composer.right <= card.right &&
+						document.querySelector<HTMLElement>(".composer-bar")!.scrollWidth <=
+							document.querySelector<HTMLElement>(".composer-bar")!.clientWidth,
+					wide: [],
+					field: true,
+				};
+				return Object.values(out);
+			},
+			{ settings: { theme: "dark" }, size: size as any },
+		);
 		expect(r, String(size)).toEqual(r.map(() => ({ inside: true, wide: [], field: true })));
 		expect(r.length).toBe(3);
 	}
@@ -375,9 +541,16 @@ t("finding in a conversation: what is old, folded away or cut by bold", async ()
 	const say = (message: any) => p.kernel.store.append(s, { kind: "message", message });
 	const agent = (...content: any[]) => say({ role: "assistant", provider: "p", model: "m", stop: "end", usage, content });
 	agent({ type: "text", text: "The oldest Needle, far above." });
-	for (let i = 0; i < 300; i++) agent({ type: "text", text: `Filler ${i}` }), say({ role: "user", content: [{ type: "text", text: `Go on ${i}` }] });
+	for (let i = 0; i < 300; i++)
+		agent({ type: "text", text: `Filler ${i}` }), say({ role: "user", content: [{ type: "text", text: `Go on ${i}` }] });
 	agent({ type: "toolCall", id: "c", name: "bash", arguments: { command: "ls" } });
-	say({ role: "toolResult", callId: "c", name: "bash", isError: false, content: [{ type: "text", text: "a\nb\nc\na needle in the output\n" }] });
+	say({
+		role: "toolResult",
+		callId: "c",
+		name: "bash",
+		isError: false,
+		content: [{ type: "text", text: "a\nb\nc\na needle in the output\n" }],
+	});
 	agent({ type: "text", text: "A **nee**dle cut by bold, and one more needle.\n\nnee\n\ndle" });
 	p.kernel.store.updateSession(s, { title: "long" });
 	const r = await p.run("find", async (u) => {
@@ -387,7 +560,11 @@ t("finding in a conversation: what is old, folded away or cut by bold", async ()
 		await u.type(".find input", "needle");
 		const count = () => document.querySelector(".find small")!.textContent;
 		const marks = (name: string) => [...((CSS as any).highlights.get(name) ?? [])].map(String);
-		const inView = () => { const [range] = (CSS as any).highlights.get("found-now"); const [a, b] = [range.getBoundingClientRect(), document.querySelector(".transcript")!.getBoundingClientRect()]; return a.top >= b.top && a.bottom <= b.bottom && a.height > 0; };
+		const inView = () => {
+			const [range] = (CSS as any).highlights.get("found-now");
+			const [a, b] = [range.getBoundingClientRect(), document.querySelector(".transcript")!.getBoundingClientRect()];
+			return a.top >= b.top && a.bottom <= b.bottom && a.height > 0;
+		};
 		await u.wait(100);
 		const newest = { count: count(), now: marks("found-now"), inView: inView() };
 		await u.key("Enter");
@@ -406,44 +583,81 @@ t("finding in a conversation: what is old, folded away or cut by bold", async ()
 		await u.wait(100);
 		const single = { count: count(), now: marks("found-now") };
 		await u.key("Escape");
-		return { newest, folded, oldest, back, none, single, closed: !document.querySelector(".find") && !(CSS as any).highlights.size, focus: document.activeElement?.tagName };
+		return {
+			newest,
+			folded,
+			oldest,
+			back,
+			none,
+			single,
+			closed: !document.querySelector(".find") && !(CSS as any).highlights.size,
+			focus: document.activeElement?.tagName,
+		};
 	});
 	expect(r).toEqual({
-		newest: { count: "3/3", now: ["needle", "needle"], inView: true }, folded: { count: "2/3", now: ["needle"], inView: true }, oldest: { count: "1/3", now: ["Needle"], inView: true },
-		back: "2/3", none: "0/0", single: { count: "1/1", now: ["Filler 299"] }, closed: true, focus: "TEXTAREA",
+		newest: { count: "3/3", now: ["needle", "needle"], inView: true },
+		folded: { count: "2/3", now: ["needle"], inView: true },
+		oldest: { count: "1/3", now: ["Needle"], inView: true },
+		back: "2/3",
+		none: "0/0",
+		single: { count: "1/1", now: ["Filler 299"] },
+		closed: true,
+		focus: "TEXTAREA",
 	});
-	await p.run("find-look", async (u) => {
-		await u.click(".tab-main", "long");
-		await u.key("f", { metaKey: true });
-		await u.type(".find input", "needle");
-		await u.wait(200);
-	}, { settings: { theme: "dark" } });
+	await p.run(
+		"find-look",
+		async (u) => {
+			await u.click(".tab-main", "long");
+			await u.key("f", { metaKey: true });
+			await u.type(".find input", "needle");
+			await u.wait(200);
+		},
+		{ settings: { theme: "dark" } },
+	);
 });
 
 t("a part that breaks leaves the rest, and panels can be closed in a small window", async () => {
 	await using p = await page((b) => (b.messages.at(-1).role === "tool" ? "ok" : { tool: "bash", input: { command: "echo hi" } }));
 	await p.ask(await p.session(), "one");
 	mkdirSync(join(p.root, "config/plugins/bad"));
-	writeFileSync(join(p.root, "config/plugins/bad/page.tsx"), `import { definePage } from "puggle/page"; export default definePage((page) => { page.panel({ id: "bad", title: "Bad", component: () => { throw new Error("boom"); } }); page.replace("answer", () => { throw new Error("no"); }); });`);
+	writeFileSync(
+		join(p.root, "config/plugins/bad/page.tsx"),
+		`import { definePage } from "puggle/page"; export default definePage((page) => { page.panel({ id: "bad", title: "Bad", component: () => { throw new Error("boom"); } }); page.replace("answer", () => { throw new Error("no"); }); });`,
+	);
 	await p.call("plugins.reload");
-	const r = await p.run("broken", async (u) => {
-		await u.click(".tab-main", "one");
-		await u.find(".outcome", "1 line");
-		await u.click(".titlebar [aria-label=Bad]");
-		await u.find(".side .broken", "boom");
-		await u.click(".titlebar [aria-label=Files]");
-		await u.wait(300);
-		const reached = [...document.querySelectorAll(".side [aria-label=Close]")].map((e) => { const b = e.getBoundingClientRect(); return document.elementFromPoint(b.left + 8, b.top + 8)?.closest("button") === e; });
-		return { reached, broken: u.texts(".broken span") };
-	}, { settings: { theme: "light" }, size: [760, 520], before: "console.error = () => {};" });
+	const r = await p.run(
+		"broken",
+		async (u) => {
+			await u.click(".tab-main", "one");
+			await u.find(".outcome", "1 line");
+			await u.click(".titlebar [aria-label=Bad]");
+			await u.find(".side .broken", "boom");
+			await u.click(".titlebar [aria-label=Files]");
+			await u.wait(300);
+			const reached = [...document.querySelectorAll(".side [aria-label=Close]")].map((e) => {
+				const b = e.getBoundingClientRect();
+				return document.elementFromPoint(b.left + 8, b.top + 8)?.closest("button") === e;
+			});
+			return { reached, broken: u.texts(".broken span") };
+		},
+		{ settings: { theme: "light" }, size: [760, 520], before: "console.error = () => {};" },
+	);
 	expect(r).toEqual({ reached: [true, true], broken: ["Couldn’t display this: bad: no", "Couldn’t display this: bad: boom"] });
 });
 
 t("a plugin made when one panel was open at a time, and titles had languages", async () => {
-	await using p = await page(undefined, { plugins: (f) => (mkdirSync(join(f, "old")), writeFileSync(join(f, "old/page.tsx"), `import { app, definePage } from "puggle/page"; export default definePage((page) => {
+	await using p = await page(undefined, {
+		plugins: (f) => (
+			mkdirSync(join(f, "old")),
+			writeFileSync(
+				join(f, "old/page.tsx"),
+				`import { app, definePage } from "puggle/page"; export default definePage((page) => {
 		page.panel({ id: "old", title: { en: "Old", fr: "Vieux" } as any, anywhere: true, component: () => <p className="old">here</p> });
 		page.command({ id: "old", title: "Old", keys: "mod+shift+t", run: () => app.set((s: any) => ({ side: s.side[0] === "old" ? null : "old" })) });
-	});`)) });
+	});`,
+			)
+		),
+	});
 	const s = await p.session();
 	await p.ask(s, "hello");
 	const r = await p.run("old-plugin", async (u) => {
@@ -467,7 +681,13 @@ t("a plugin made when one panel was open at a time, and titles had languages", a
 t("a long session: its end, what is before, and finding in all of it", async () => {
 	await using p = await page();
 	const s = await p.session();
-	p.kernel.store.sql.transaction(() => { for (let i = 0; i < 1000; i++) p.kernel.store.append(s, { kind: "message", message: { role: "user", content: [{ type: "text", text: i ? `line ${i}` : "the very first" }] } }); })();
+	p.kernel.store.sql.transaction(() => {
+		for (let i = 0; i < 1000; i++)
+			p.kernel.store.append(s, {
+				kind: "message",
+				message: { role: "user", content: [{ type: "text", text: i ? `line ${i}` : "the very first" }] },
+			});
+	})();
 	p.kernel.store.updateSession(s, { title: "long" });
 	const r = await p.run("long", async (u) => {
 		await u.click(".tab-main", "long");
@@ -486,6 +706,76 @@ t("a long session: its end, what is before, and finding in all of it", async () 
 		return { counts, found: (await u.find(".find small")).textContent };
 	});
 	expect(r).toEqual({ counts: [120, 240, 360, 480], found: "1/1" });
+});
+
+t("the context ring opens on what the session and the month cost, and the limits of the conversation's provider", async () => {
+	await using p = await page(() => "ok", {
+		plugins: (f) =>
+			writeFileSync(
+				join(f, "plans.ts"),
+				`import { definePlugin, UsageSources } from "puggle";\nexport default definePlugin((host) => {\n\thost.contribute(UsageSources, "test", { limits: () => ({ at: Date.now(), limits: [{ id: "five_hour", title: "5-hour limit", percent: 40 }] }) });\n});\n`,
+			),
+	});
+	const spaceId = p.kernel.store.spaces()[0].id;
+	const s = (await p.call("session.create", { spaceId, folder: p.folder, provider: "test", model: "m", title: "Costs" })).id;
+	await p.ask(s, "how much is this?");
+	// Two more answers, on two providers and at their prices: the month counts them all.
+	const answer = (provider: string, cost: number): EntryData => ({
+		kind: "message",
+		message: {
+			role: "assistant",
+			content: [{ type: "text", text: "x" }],
+			provider,
+			model: "m",
+			usage: { input: 1000, output: 10, cacheRead: 0, cacheWrite: 0, cost },
+			stop: "end",
+		},
+	});
+	p.kernel.store.append(s, answer("anthropic", 0.25));
+	p.kernel.store.append(s, answer("opencode-go", 0.5));
+	const r = await p.run("meter", async (u) => {
+		await u.click(".tab-main", "Costs");
+		await u.find(".row .bubble", "how much");
+		await u.click(".meter");
+		const panel = await u.find(".meter-panel");
+		await u.find(".meter-limit");
+		return {
+			note: panel.querySelector(".meter-note")!.textContent,
+			amounts: u.texts(".meter-amount"),
+			providers: [...panel.querySelectorAll(".meter-provider")].map((e) => ({
+				line: e.querySelector(".meter-line")!.textContent,
+				limits: [...e.querySelectorAll(".meter-limit")].map((l) => l.textContent),
+			})),
+			others: u.texts(".meter-other"),
+			title: document.querySelector(".meter")!.getAttribute("title"),
+			pills: document.querySelectorAll(".composer-bar .usg-pill").length,
+		};
+	});
+	expect(r.note).toBe("1K of 128K tokens");
+	expect(r.amounts).toEqual(["$0.75", "$0.75"]);
+	// The conversation's provider with its limits, then what the others cost — and no button beside the ring.
+	expect(r.providers).toEqual([{ line: "test1 answer$0.00", limits: ["5-hour limit40%—"] }]);
+	expect(r.others).toEqual(["OpenCode Go$0.50", "Anthropic API$0.25"]);
+	expect(r.title).toBe("1K of 128K tokens used · $0.75");
+	expect(r.pills).toBe(0);
+});
+
+t("what the window prints is in the engine's log", async () => {
+	await using p = await page(() => "ok");
+	const said: string[] = [];
+	const own = console.error;
+	console.error = (...args: unknown[]) => void said.push(args.join(" "));
+	try {
+		await p.run("logs", async (u) => {
+			console.warn("from the page", { a: 1 });
+			await u.wait(100);
+			return null;
+		});
+		for (let i = 0; i < 40 && !said.some((line) => line.includes("from the page")); i++) await Bun.sleep(50);
+	} finally {
+		console.error = own;
+	}
+	expect(said.join("\n")).toContain('[page:warn] from the page {"a":1}');
 });
 
 t("sign-in and every page of settings", async () => {
@@ -508,4 +798,111 @@ t("sign-in and every page of settings", async () => {
 	});
 	expect(r).toEqual(["Models", "Appearance", "Everywhere", "Plugins", "MCP servers", "Machines", "Data", "Shortcuts", "About"]);
 	console.log("pictures:", pictures);
+});
+
+t("an app's message shows in the conversation, and a board asks the agent", async () => {
+	await using p = await page((b) => (said(b).includes("check the layout") ? "seen the board" : "ok"));
+	const s = await p.session();
+	await p.ask(s, "hello");
+	const board = await p.call("things.make", {
+		kind: "board",
+		place: `session:${s}`,
+		title: "Sketch",
+		data: { shapes: [{ id: "a", type: "rect", x: 0, y: 0, w: 10, h: 10 }] },
+	});
+	const ended = p.until((e) => e.type === "run" && e.sessionId === s && !e.running);
+	await p.call("apps.send", {
+		sessionId: s,
+		app: { id: "board", name: "Sketch" },
+		text: "look **here**",
+		data: { thingId: board.id, title: "Sketch" },
+	});
+	await ended;
+	const r = await p.run("app-message", async (u) => {
+		await u.click(".tab-main", "hello");
+		const card = await u.find(".from-app", "look");
+		const shown = {
+			text: card.textContent.replace(/\s+/g, " "),
+			bold: !!card.querySelector("strong"),
+			raw: document.body.innerText.includes("<sender") || document.body.innerText.includes("<app-data"),
+		};
+		await u.click(".from-app .chip", "Sketch");
+		await u.find(".board .board-send", "Ask the agent");
+		await u.click(".board-send", "Ask the agent");
+		await u.type(".question input.field", "check the layout");
+		await u.click(".question .buttons .primary", "OK");
+		const sent = (await u.find(".from-app", "check the layout")).textContent.replace(/\s+/g, " ");
+		await u.find(".answer", "seen the board");
+		// An app or the agent opens a thing again: the apps plugin shows the panel beside the conversation.
+		const sid = (await u.call("app.state")).sessions.find((x: any) => x.title === "hello").id;
+		const thing = (await u.call("things.list", { place: `session:${sid}` }))[0];
+		await u.click(".side .titlebar .icon-button");
+		await u.gone(".board");
+		await u.call("apps.open", { sessionId: sid, panel: "things", value: thing.id });
+		await u.find(".board .board-send");
+		return { ...shown, sent };
+	});
+	expect(r).toEqual({ text: "Sketchlook here Sketch", bold: true, raw: false, sent: "Sketchcheck the layout Sketch" });
+	const body = p.requests.at(-1);
+	expect(body.messages.at(-1).content).toContain('<sender kind="app" app="board" name="Sketch"/>');
+	expect(body.messages.at(-1).content).toContain("check the layout");
+	expect(body.messages.at(-1).content).toContain("<app-data>");
+	expect(body.messages.at(-1).content).toContain('"shapes":[{"id":"a"');
+});
+
+t("a widget's bridge runs the agent's code under the widget's policy, which has no eval", async () => {
+	await using p = await page();
+	const s = await p.session();
+	const html = "<!doctype html><html><head></head><body><p id=n>41</p><script>window.add = (a) => a + 1;</script></body></html>";
+	const widget = await p.call("things.make", { kind: "widget", place: `session:${s}`, title: "Calc", data: { text: html } });
+	const r = await p.run(
+		"widget-bridge",
+		async (u) => {
+			const page: string = await u.call("widget.page", { id: (globalThis as any).__WIDGET__ });
+			// The policy the window serves a widget with, but for the sandbox, which is the frame's own here.
+			const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`;
+			const frame = document.createElement("iframe");
+			frame.setAttribute("sandbox", "allow-scripts");
+			frame.srcdoc = page.replace("<head>", `<head>${policy}`);
+			document.body.append(frame);
+			const next = (type: string, id?: string) =>
+				new Promise<any>((resolve) => {
+					const heard = (e: MessageEvent) => {
+						if (e.source !== frame.contentWindow || e.data?.puggle !== "widget" || e.data.type !== type || (id && e.data.id !== id)) return;
+						removeEventListener("message", heard);
+						resolve(e.data);
+					};
+					addEventListener("message", heard);
+				});
+			const ready = next("ready");
+			const ping = setInterval(() => frame.contentWindow?.postMessage({ puggle: "app", type: "ping" }, "*"), 50);
+			await ready;
+			clearInterval(ping);
+			let n = 0;
+			const run = async (code: string) => {
+				const id = `r${++n}`;
+				const answer = next("result", id);
+				frame.contentWindow!.postMessage({ puggle: "app", type: "run", id, code }, "*");
+				const { ok, value, error } = await answer;
+				return ok ? { value } : { error };
+			};
+			const sent = next("send");
+			await run("pi.send({ hello: 1 })");
+			return {
+				page: await run("return add(Number(document.getElementById('n').textContent))"),
+				later: await run("await new Promise((r) => setTimeout(r, 10)); return { list: [1, 2] }"),
+				broken: await run("this is not code"),
+				thrown: await run("throw new Error('no')"),
+				evalBlocked: await run("return eval('1 + 1')"),
+				sent: (await sent).text,
+			};
+		},
+		{ before: `globalThis.__WIDGET__ = ${JSON.stringify(widget.id)};` },
+	);
+	expect(r.page).toEqual({ value: 42 });
+	expect(r.later).toEqual({ value: { list: [1, 2] } });
+	expect(r.broken.error).toBeString();
+	expect(r.thrown).toEqual({ error: "no" });
+	expect(r.evalBlocked.error).toBeString();
+	expect(r.sent).toBe('{"hello":1}');
 });

@@ -50,15 +50,50 @@ const MIGRATIONS = [
 ];
 
 /** `spaceId` is the column `space_id`. */
-const columns = (["id", "spaceId", "parentId", "title", "folder", "machine", "provider", "model", "thinking", "head", "externalId", "pinned", "archived", "unread", "createdAt", "updatedAt"] as const)
-	.map((key) => [key, key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] as const);
+const columns = (
+	[
+		"id",
+		"spaceId",
+		"parentId",
+		"title",
+		"folder",
+		"machine",
+		"provider",
+		"model",
+		"thinking",
+		"head",
+		"externalId",
+		"pinned",
+		"archived",
+		"unread",
+		"createdAt",
+		"updatedAt",
+	] as const
+).map((key) => [key, key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] as const);
 const flags = new Set<string>(["pinned", "archived", "unread"]);
 const names = columns.map(([, name]) => name).join(", ");
-const toSession = (row: any): Session => Object.fromEntries(columns.map(([key, name]) => [key, flags.has(key) ? !!row[name] : row[name]])) as any;
-const toThing = (r: any): Thing => ({ id: r.id, kind: r.kind, place: r.place, title: r.title, data: JSON.parse(r.data), version: r.version, author: r.author, disabled: !!r.disabled, createdAt: r.created_at, updatedAt: r.updated_at });
+const toSession = (row: any): Session =>
+	Object.fromEntries(columns.map(([key, name]) => [key, flags.has(key) ? !!row[name] : row[name]])) as any;
+const toThing = (r: any): Thing => ({
+	id: r.id,
+	kind: r.kind,
+	place: r.place,
+	title: r.title,
+	data: JSON.parse(r.data),
+	version: r.version,
+	author: r.author,
+	disabled: !!r.disabled,
+	createdAt: r.created_at,
+	updatedAt: r.updated_at,
+});
 
 /** Every word is a quoted beginning, so what a person types is never read as search syntax. */
-const ftsQuery = (text: string) => text.split(/\s+/).filter(Boolean).map((w) => `"${w.replaceAll('"', '""')}"*`).join(" ");
+const ftsQuery = (text: string) =>
+	text
+		.split(/\s+/)
+		.filter(Boolean)
+		.map((w) => `"${w.replaceAll('"', '""')}"*`)
+		.join(" ");
 
 export function openStore(file: string): Store & { close(): void } {
 	const db = new Database(file, { create: true, strict: true });
@@ -91,76 +126,144 @@ export function openStore(file: string): Store & { close(): void } {
 		sql: db,
 		close: () => db.close(),
 		spaces: () => db.query("SELECT * FROM spaces ORDER BY position, id").all() as Space[],
-		putSpace: (s) => void db.query("INSERT INTO spaces VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=?2, color=?3, icon=?4, folder=?5, position=?6").run(s.id, s.name, s.color, s.icon, s.folder, s.position),
+		putSpace: (s) =>
+			void db
+				.query(
+					"INSERT INTO spaces VALUES (?1,?2,?3,?4,?5,?6) ON CONFLICT(id) DO UPDATE SET name=?2, color=?3, icon=?4, folder=?5, position=?6",
+				)
+				.run(s.id, s.name, s.color, s.icon, s.folder, s.position),
 		deleteSpace: (id) => void db.query("DELETE FROM spaces WHERE id=?").run(id),
-		sessions: (archived = false) => db.query(`SELECT ${names} FROM sessions WHERE archived=? ORDER BY updated_at DESC`).all(Number(archived)).map(toSession),
+		sessions: (archived = false) =>
+			db.query(`SELECT ${names} FROM sessions WHERE archived=? ORDER BY updated_at DESC`).all(Number(archived)).map(toSession),
 		session,
 		insertSession(given) {
 			const now = Date.now();
 			const s: Session = {
-				id: newId(), parentId: null, title: "", folder: "", machine: null, provider: "", model: "", thinking: "medium", head: null,
-				externalId: null, pinned: false, archived: false, unread: false, createdAt: now, updatedAt: now, ...given,
+				id: newId(),
+				parentId: null,
+				title: "",
+				folder: "",
+				machine: null,
+				provider: "",
+				model: "",
+				thinking: "medium",
+				head: null,
+				externalId: null,
+				pinned: false,
+				archived: false,
+				unread: false,
+				createdAt: now,
+				updatedAt: now,
+				...given,
 			};
 			db.query(`INSERT INTO sessions (${names}) VALUES (${columns.map(() => "?").join(",")})`).run(...values(s));
 			return s;
 		},
-		updateSession: (id, change) => db.transaction(() => {
-			const s = session(id);
-			if (typeof change === "function") change(s);
-			else Object.assign(s, change);
-			db.query(`UPDATE sessions SET ${columns.map(([, name]) => `${name}=?`).join(", ")} WHERE id=?`).run(...values(s), id);
-			return s;
-		}).immediate(),
+		updateSession: (id, change) =>
+			db
+				.transaction(() => {
+					const s = session(id);
+					if (typeof change === "function") change(s);
+					else Object.assign(s, change);
+					db.query(`UPDATE sessions SET ${columns.map(([, name]) => `${name}=?`).join(", ")} WHERE id=?`).run(...values(s), id);
+					return s;
+				})
+				.immediate(),
 		deleteSession: (id) => void db.query("DELETE FROM sessions WHERE id=?").run(id),
 
-		append: (id, data) => db.transaction(() => {
-			const entry = { id: newId(), parentId: session(id).head, createdAt: Date.now(), ...data } as Entry;
-			const text = data.kind === "message" && data.message.role !== "toolResult" ? textOf(data.message.content) : "";
-			const textId = text ? db.query("INSERT INTO entries_text (text, session_id, entry_id) VALUES (?,?,?)").run(text, id, entry.id).lastInsertRowid : null;
-			db.query("INSERT INTO entries VALUES (?,?,?,?,?,?)").run(entry.id, id, entry.parentId, entry.createdAt, JSON.stringify(data), textId);
-			db.query("UPDATE sessions SET head=?, updated_at=? WHERE id=?").run(entry.id, entry.createdAt, id);
-			return entry;
-		}).immediate(),
-		branch: (id, { before, limit = -1 } = {}) => (db.query(`WITH RECURSIVE up(id, parent_id, created_at, data, depth) AS (
+		append: (id, data) =>
+			db
+				.transaction(() => {
+					const entry = { id: newId(), parentId: session(id).head, createdAt: Date.now(), ...data } as Entry;
+					const text = data.kind === "message" && data.message.role !== "toolResult" ? textOf(data.message.content) : "";
+					const textId = text
+						? db.query("INSERT INTO entries_text (text, session_id, entry_id) VALUES (?,?,?)").run(text, id, entry.id).lastInsertRowid
+						: null;
+					db.query("INSERT INTO entries VALUES (?,?,?,?,?,?)").run(
+						entry.id,
+						id,
+						entry.parentId,
+						entry.createdAt,
+						JSON.stringify(data),
+						textId,
+					);
+					db.query("UPDATE sessions SET head=?, updated_at=? WHERE id=?").run(entry.id, entry.createdAt, id);
+					return entry;
+				})
+				.immediate(),
+		branch: (id, { before, limit = -1 } = {}) =>
+			(
+				db
+					.query(`WITH RECURSIVE up(id, parent_id, created_at, data, depth) AS (
 				SELECT id, parent_id, created_at, data, 0 FROM entries WHERE session_id = ?1 AND id = CASE WHEN ?2 IS NULL
 					THEN (SELECT head FROM sessions WHERE id = ?1) ELSE (SELECT parent_id FROM entries WHERE id = ?2) END
 				UNION ALL SELECT e.id, e.parent_id, e.created_at, e.data, up.depth + 1 FROM entries e JOIN up ON e.id = up.parent_id LIMIT ?3)
-			 SELECT id, parent_id, created_at, data FROM up ORDER BY depth DESC`).all(id, before ?? null, limit) as any[])
-			.map((r) => ({ id: r.id, parentId: r.parent_id, createdAt: r.created_at, ...(JSON.parse(r.data) as EntryData) })),
+			 SELECT id, parent_id, created_at, data FROM up ORDER BY depth DESC`)
+					.all(id, before ?? null, limit) as any[]
+			).map((r) => ({ id: r.id, parentId: r.parent_id, createdAt: r.created_at, ...(JSON.parse(r.data) as EntryData) })),
 		rewind(id, entry) {
-			if (entry && !db.query("SELECT 1 FROM entries WHERE id=? AND session_id=?").get(entry, id)) throw new Error(`no entry ${entry} in this session`);
+			if (entry && !db.query("SELECT 1 FROM entries WHERE id=? AND session_id=?").get(entry, id))
+				throw new Error(`no entry ${entry} in this session`);
 			db.query("UPDATE sessions SET head=? WHERE id=?").run(entry, id);
 		},
 		search(text, { session: only, limit = 40 } = {}) {
 			const query = ftsQuery(text);
 			if (!query) return [];
-			return db.query(`SELECT t.session_id sessionId, t.entry_id entryId, s.title, snippet(entries_text, 0, '', '', '…', 16) snippet, t.text, e.created_at createdAt
+			return db
+				.query(`SELECT t.session_id sessionId, t.entry_id entryId, s.title, snippet(entries_text, 0, '', '', '…', 16) snippet, t.text, e.created_at createdAt
 				FROM entries_text t JOIN sessions s ON s.id = t.session_id JOIN entries e ON e.id = t.entry_id
-				WHERE entries_text MATCH ?1 AND (?2 IS NULL OR t.session_id = ?2) ORDER BY bm25(entries_text), e.created_at DESC LIMIT ?3`).all(query, only ?? null, limit) as any;
+				WHERE entries_text MATCH ?1 AND (?2 IS NULL OR t.session_id = ?2) ORDER BY bm25(entries_text), e.created_at DESC LIMIT ?3`)
+				.all(query, only ?? null, limit) as any;
 		},
 
-		things: ({ place, kind }) => db.query("SELECT * FROM things WHERE (?1 IS NULL OR place=?1) AND (?2 IS NULL OR kind=?2) ORDER BY updated_at DESC").all(place ?? null, kind ?? null).map(toThing),
+		things: ({ place, kind }) =>
+			db
+				.query("SELECT * FROM things WHERE (?1 IS NULL OR place=?1) AND (?2 IS NULL OR kind=?2) ORDER BY updated_at DESC")
+				.all(place ?? null, kind ?? null)
+				.map(toThing),
 		thing,
-		makeThing: ({ kind, place, title, data, author }) => db.transaction(() => {
-			const [id, now, text] = [newId(), Date.now(), JSON.stringify(data)];
-			db.query("INSERT INTO things VALUES (?,?,?,?,?,1,?,0,?,?)").run(id, kind, place, title, text, author, now, now);
-			db.query("INSERT INTO thing_versions VALUES (?,1,?,?,?)").run(id, text, author, now);
-			return thing(id);
-		}).immediate(),
-		writeThing: (id, { data, title, disabled, version, author }) => db.transaction(() => {
-			const old = thing(id);
-			if (version !== undefined && version !== null && version !== old.version) throw new Error(`it changed since it was read (now version ${old.version}): read it again`);
-			const now = Date.now();
-			const next = data === undefined ? old.version : old.version + 1;
-			db.query("UPDATE things SET title=?, data=?, version=?, author=?, disabled=?, updated_at=? WHERE id=?")
-				.run(title ?? old.title, JSON.stringify(data ?? old.data), next, author, Number(disabled ?? old.disabled), now, id);
-			if (data !== undefined) db.query("INSERT INTO thing_versions VALUES (?,?,?,?,?)").run(id, next, JSON.stringify(data), author, now);
-			return thing(id);
-		}).immediate(),
+		makeThing: ({ kind, place, title, data, author }) =>
+			db
+				.transaction(() => {
+					const [id, now, text] = [newId(), Date.now(), JSON.stringify(data)];
+					db.query("INSERT INTO things VALUES (?,?,?,?,?,1,?,0,?,?)").run(id, kind, place, title, text, author, now, now);
+					db.query("INSERT INTO thing_versions VALUES (?,1,?,?,?)").run(id, text, author, now);
+					return thing(id);
+				})
+				.immediate(),
+		writeThing: (id, { data, title, disabled, version, author }) =>
+			db
+				.transaction(() => {
+					const old = thing(id);
+					if (version !== undefined && version !== null && version !== old.version)
+						throw new Error(`it changed since it was read (now version ${old.version}): read it again`);
+					const now = Date.now();
+					const next = data === undefined ? old.version : old.version + 1;
+					db.query("UPDATE things SET title=?, data=?, version=?, author=?, disabled=?, updated_at=? WHERE id=?").run(
+						title ?? old.title,
+						JSON.stringify(data ?? old.data),
+						next,
+						author,
+						Number(disabled ?? old.disabled),
+						now,
+						id,
+					);
+					if (data !== undefined)
+						db.query("INSERT INTO thing_versions VALUES (?,?,?,?,?)").run(id, next, JSON.stringify(data), author, now);
+					return thing(id);
+				})
+				.immediate(),
 		deleteThing: (id) => void db.query("DELETE FROM things WHERE id=?").run(id),
-		thingVersions: (id) => (db.query("SELECT version, author, created_at createdAt, data FROM thing_versions WHERE thing_id=? ORDER BY version DESC").all(id) as any[]).map((r) => ({ ...r, data: JSON.parse(r.data) })),
-		inEffect: (kind, s) => [`session:${s.id}`, `space:${s.spaceId}`, "global"]
-			.flatMap((place) => db.query("SELECT * FROM things WHERE place=? AND kind=? AND disabled=0 ORDER BY created_at").all(place, kind).map(toThing)),
+		thingVersions: (id) =>
+			(
+				db
+					.query("SELECT version, author, created_at createdAt, data FROM thing_versions WHERE thing_id=? ORDER BY version DESC")
+					.all(id) as any[]
+			).map((r) => ({ ...r, data: JSON.parse(r.data) })),
+		inEffect: (kind, s) =>
+			[`session:${s.id}`, `space:${s.spaceId}`, "global"].flatMap((place) =>
+				db.query("SELECT * FROM things WHERE place=? AND kind=? AND disabled=0 ORDER BY created_at").all(place, kind).map(toThing),
+			),
 
 		get(scope, key) {
 			const row = db.query("SELECT value FROM kv WHERE scope=? AND key=?").get(scope, key) as { value: string } | null;
@@ -168,13 +271,24 @@ export function openStore(file: string): Store & { close(): void } {
 		},
 		set(scope, key, value) {
 			if (value === null || value === undefined) db.query("DELETE FROM kv WHERE scope=? AND key=?").run(scope, key);
-			else db.query("INSERT INTO kv VALUES (?1,?2,?3) ON CONFLICT(scope,key) DO UPDATE SET value=?3").run(scope, key, JSON.stringify(value));
+			else
+				db.query("INSERT INTO kv VALUES (?1,?2,?3) ON CONFLICT(scope,key) DO UPDATE SET value=?3").run(scope, key, JSON.stringify(value));
 		},
 		checkBackup,
 		async backup(path) {
 			// In a process of its own, so a large copy holds nobody up.
-			const worker = Bun.spawn([process.execPath, "-e", `const {Database}=require("bun:sqlite");new Database(process.argv[1]).query("VACUUM INTO ?").run(process.argv[2])`, file, path], { stderr: "pipe", env: { ...process.env, BUN_BE_BUN: "1" } });
-			if ((await worker.exited) !== 0) throw new Error((await new Response(worker.stderr).text()).trim().split("\n").pop() || "the copy failed");
+			const worker = Bun.spawn(
+				[
+					process.execPath,
+					"-e",
+					`const {Database}=require("bun:sqlite");new Database(process.argv[1]).query("VACUUM INTO ?").run(process.argv[2])`,
+					file,
+					path,
+				],
+				{ stderr: "pipe", env: { ...process.env, BUN_BE_BUN: "1" } },
+			);
+			if ((await worker.exited) !== 0)
+				throw new Error((await new Response(worker.stderr).text()).trim().split("\n").pop() || "the copy failed");
 		},
 	};
 }

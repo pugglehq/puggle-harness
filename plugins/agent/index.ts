@@ -1,6 +1,31 @@
 import {
-	about, Agent, contextOf, definePlugin, Drivers, errorText, failed, Machines, Models, newId, Prompt, textOf, Tools, ToolSources,
-	type AgentService, type Block, type Delta, type Entry, type Host, type Message, type Model, type Queued, type Run, type Session, type Tool, type ToolOutput,
+	about,
+	Agent,
+	contextOf,
+	definePlugin,
+	Drivers,
+	errorText,
+	failed,
+	Machines,
+	Models,
+	newId,
+	Prompt,
+	textOf,
+	Tools,
+	ToolSources,
+	type AgentService,
+	type Block,
+	type Delta,
+	type Entry,
+	type Host,
+	type Message,
+	type Model,
+	type Queued,
+	type Run,
+	type Sender,
+	type Session,
+	type Tool,
+	type ToolOutput,
 } from "puggle";
 import { provideRuns } from "./runs.ts";
 import { answerEveryCall, contextOf as messagesOf, cutPoint, transcript } from "./context.ts";
@@ -15,15 +40,20 @@ class AgentRun implements Run {
 	readonly controller = new AbortController();
 	readonly signal = this.controller.signal;
 	queue: Queued[] = [];
-	constructor(private host: Host, private session: string, first?: Block[]) {
-		if (first) this.queue.push({ id: newId(), content: first });
+	constructor(
+		private host: Host,
+		private session: string,
+		first?: Block[],
+		from?: Sender,
+	) {
+		if (first) this.queue.push({ id: newId(), content: first, ...(from && { from }) });
 	}
 	show() {
 		this.host.emit({ type: "queue", sessionId: this.session, queue: this.queue });
 	}
 	take() {
 		if (!this.queue.length) return;
-		for (const { content } of this.queue.splice(0)) append(this.host, this.session, { role: "user", content });
+		for (const { content, from } of this.queue.splice(0)) append(this.host, this.session, { role: "user", content, ...(from && { from }) });
 		this.show();
 	}
 }
@@ -38,7 +68,8 @@ function modelOf(host: Host, s: Session): Model {
 	if (!model) throw new Error(`the model ${s.provider}/${s.model} is not available: choose another`);
 	return model;
 }
-const append = (host: Host, session: string, message: Message) => store(host, session, host.store.append(session, { kind: "message", message }));
+const append = (host: Host, session: string, message: Message) =>
+	store(host, session, host.store.append(session, { kind: "message", message }));
 
 export default definePlugin((host) => {
 	if (host.process === "main") return provideRuns(host);
@@ -85,7 +116,8 @@ export default definePlugin((host) => {
 			if (over || run.signal.aborted || !run.queue.length) break;
 		}
 		runs.delete(id);
-		const returned = run.queue.splice(0).map((q) => q.content);
+		// What the person wrote goes back to them; another agent's or an app's message has no field to go back to.
+		const returned = run.queue.splice(0).flatMap((q) => (q.from ? [] : [q.content]));
 		try {
 			host.emit({ type: "session", session: host.store.updateSession(id, { unread }) });
 			void host.hook("idle", {}, contextOf(host.store.session(id)));
@@ -93,29 +125,41 @@ export default definePlugin((host) => {
 		host.emit({ type: "run", sessionId: id, running: false, returned });
 	}
 
-	const begin = (id: string, content?: Block[]) => {
-		const run = new AgentRun(host, id, content);
+	const begin = (id: string, content?: Block[], from?: Sender) => {
+		const run = new AgentRun(host, id, content, from);
 		runs.set(id, run);
 		return run;
 	};
 
-	const prompt = (id: string, content: Block[], { unread = false } = {}) => {
+	const prompt = (id: string, content: Block[], { unread = false, from }: { unread?: boolean; from?: Sender } = {}) => {
 		const s = host.store.session(id);
 		const current = runs.get(id);
 		if (current) {
-			current.queue.push({ id: newId(), content });
+			current.queue.push({ id: newId(), content, ...(from && { from }) });
 			current.show();
 			return;
 		}
-		if (!s.title) host.emit({ type: "session", session: host.store.updateSession(id, { title: titleFrom(textOf(content.filter((b) => b.type === "text" && !b.text.startsWith("<")))) }) });
-		void work(id, begin(id, content), unread);
+		// A session is named by what its person said first, not by an app or another agent.
+		if (!s.title && !from)
+			host.emit({
+				type: "session",
+				session: host.store.updateSession(id, {
+					title: titleFrom(textOf(content.filter((b) => b.type === "text" && !b.text.startsWith("<")))),
+				}),
+			});
+		void work(id, begin(id, content, from), unread);
 	};
 	const agent: AgentService = {
 		stream,
 		async tools(s) {
 			const off = new Set<string>(host.setting("disabledTools") ?? []);
 			const found = new Map<string, Tool>();
-			for (const more of await Promise.all(host.all(ToolSources).map(({ value, plugin }) => value(s).catch((error) => (host.notify(`${plugin}: ${errorText(error)}`, "error"), []))))) for (const t of more) found.set(t.name, t);
+			for (const more of await Promise.all(
+				host
+					.all(ToolSources)
+					.map(({ value, plugin }) => value(s).catch((error) => (host.notify(`${plugin}: ${errorText(error)}`, "error"), []))),
+			))
+				for (const t of more) found.set(t.name, t);
 			for (const { value } of host.all(Tools)) if (!value.when || value.when(s)) found.set(value.name, value);
 			return [...found.values()].filter((t) => !off.has(t.name));
 		},
@@ -128,7 +172,12 @@ export default definePlugin((host) => {
 	host.method("agent.prompt", ({ content, options }) => prompt(id, content, options));
 	host.method("agent.run", async ({ task }) => {
 		await work(id, begin(id, [{ type: "text", text: task }]), false);
-		return host.store.branch(id).flatMap((e) => (e.kind === "message" && e.message.role === "assistant" ? [e.message] : [])).at(-1) ?? null;
+		return (
+			host.store
+				.branch(id)
+				.flatMap((e) => (e.kind === "message" && e.message.role === "assistant" ? [e.message] : []))
+				.at(-1) ?? null
+		);
 	});
 	host.method("agent.stop", () => runs.get(id)?.controller.abort());
 	host.method("agent.unqueue", ({ id: message }) => {
@@ -144,9 +193,10 @@ export default definePlugin((host) => {
 			await compact(host, id, options, run.signal);
 		} finally {
 			runs.delete(id);
-			const waiting = run.queue.flatMap((q) => q.content);
-			if (waiting.length) prompt(id, waiting);
-			else run.show();
+			const waiting = run.queue.splice(0);
+			// One by one, so each keeps who sent it.
+			for (const q of waiting) prompt(id, q.content, { from: q.from });
+			if (!waiting.length) run.show();
 		}
 	});
 
@@ -163,12 +213,24 @@ export default definePlugin((host) => {
 				const entries = host.store.branch(id);
 				const messages = answerEveryCall((await host.hook("context", { messages: messagesOf(entries) }, context)).messages);
 				const system = (await host.hook("system_prompt", { text: await host.use(Prompt).build(s, tools) }, context)).text;
-				const request = { model, system, messages, tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })), thinking: s.thinking, sessionId: id, longCache: host.setting("longCache") === true };
+				const request = {
+					model,
+					system,
+					messages,
+					tools: tools.map(({ name, description, parameters }) => ({ name, description, parameters })),
+					thinking: s.thinking,
+					sessionId: id,
+					longCache: host.setting("longCache") === true,
+				};
 				const body = await host.hook("before_request", models.body(request), context);
 				const out = stream(id);
 				const answer = await models.stream(request, { signal: run.signal, body, onDelta: out.push });
 				out.flush();
-				if (answer.stop === "error" && !overflowed && /context.?(length|window)|too long|too many tokens|maximum context|exceeds the limit/i.test(answer.error ?? "")) {
+				if (
+					answer.stop === "error" &&
+					!overflowed &&
+					/context.?(length|window)|too long|too many tokens|maximum context|exceeds the limit/i.test(answer.error ?? "")
+				) {
 					overflowed = true;
 					await compact(host, id, {}, run.signal);
 					continue;
@@ -176,12 +238,23 @@ export default definePlugin((host) => {
 				append(host, id, answer);
 				if (answer.stop === "error" || answer.stop === "aborted") return;
 				const calls = answer.content.filter((b) => b.type === "toolCall");
-				await Promise.all(calls.map(async (c) => {
-					const tool = tools.find((t) => t.name === c.name);
-					const result: ToolOutput = tool ? await call(host, s, tool, c.id, c.arguments, run.signal) : { content: [{ type: "text", text: `There is no tool ${c.name}` }], isError: true };
-					// Stored as each one ends, so a crash loses only what still ran.
-					append(host, id, { role: "toolResult", callId: c.id, name: c.name, content: result.content, isError: !!result.isError, details: result.details });
-				}));
+				await Promise.all(
+					calls.map(async (c) => {
+						const tool = tools.find((t) => t.name === c.name);
+						const result: ToolOutput = tool
+							? await call(host, s, tool, c.id, c.arguments, run.signal)
+							: { content: [{ type: "text", text: `There is no tool ${c.name}` }], isError: true };
+						// Stored as each one ends, so a crash loses only what still ran.
+						append(host, id, {
+							role: "toolResult",
+							callId: c.id,
+							name: c.name,
+							content: result.content,
+							isError: !!result.isError,
+							details: result.details,
+						});
+					}),
+				);
 				if (run.signal.aborted) return;
 				const u = answer.usage;
 				if (u.input + u.output + u.cacheRead + u.cacheWrite + RESERVE > model.contextWindow) await compact(host, id, {}, run.signal);
@@ -214,16 +287,25 @@ async function call(host: Host, session: Session, tool: Tool, callId: string, in
 	let output: ToolOutput;
 	try {
 		// A tool that ignores the signal does not hold a stop up.
-		const stopped = new Promise<never>((_, reject) => signal.addEventListener("abort", () => setTimeout(() => reject(new Error("Stopped by the person")), 1500), { once: true }));
+		const stopped = new Promise<never>((_, reject) =>
+			signal.addEventListener("abort", () => setTimeout(() => reject(new Error("Stopped by the person")), 1500), { once: true }),
+		);
 		const place = await host.use(Machines).place(session);
-		const result = await Promise.race([stopped, tool.run(asked.input, {
-			...context, callId, signal, session, place,
-			output(text) {
-				pending += text;
-				timer ??= setTimeout(flush, 50);
-			},
-			detail: (details) => host.emit({ type: "toolDetails", sessionId: session.id, callId, details }),
-		})]);
+		const result = await Promise.race([
+			stopped,
+			tool.run(asked.input, {
+				...context,
+				callId,
+				signal,
+				session,
+				place,
+				output(text) {
+					pending += text;
+					timer ??= setTimeout(flush, 50);
+				},
+				detail: (details) => host.emit({ type: "toolDetails", sessionId: session.id, callId, details }),
+			}),
+		]);
 		const plain = typeof result === "string" ? { content: result } : (result ?? { content: "(no output)" });
 		output = { ...plain, content: typeof plain.content === "string" ? [{ type: "text", text: plain.content }] : plain.content };
 	} catch (error) {
@@ -233,7 +315,12 @@ async function call(host: Host, session: Session, tool: Tool, callId: string, in
 	return (await host.hook("tool_result", { id: callId, tool: tool.name, input: asked.input, result: output }, context)).result;
 }
 
-async function compact(host: Host, id: string, { instructions, all }: { instructions?: string | null; all?: boolean }, signal: AbortSignal) {
+async function compact(
+	host: Host,
+	id: string,
+	{ instructions, all }: { instructions?: string | null; all?: boolean },
+	signal: AbortSignal,
+) {
 	const s = host.store.session(id);
 	const models = host.use(Models);
 	const model = modelOf(host, s);
@@ -250,7 +337,17 @@ async function compact(host: Host, id: string, { instructions, all }: { instruct
 		const most = (model.contextWindow - RESERVE) * 3;
 		while (lines.length > 1 && lines.reduce((n, l) => n + l.length, 0) > most) lines.shift();
 		const ask = `<conversation>\n${lines.join("\n\n")}\n</conversation>\n\n${COMPACT}${instructions ? `\n\nThe person adds: ${instructions}` : ""}`;
-		const answer = await models.stream({ model, system: "You summarize conversations between a person and a coding agent.", messages: [{ role: "user", content: [{ type: "text", text: ask }] }], tools: [], thinking: "off", sessionId: `${id}-c` }, { signal });
+		const answer = await models.stream(
+			{
+				model,
+				system: "You summarize conversations between a person and a coding agent.",
+				messages: [{ role: "user", content: [{ type: "text", text: ask }] }],
+				tools: [],
+				thinking: "off",
+				sessionId: `${id}-c`,
+			},
+			{ signal },
+		);
 		const summary = textOf(answer.content).trim();
 		if (answer.stop === "aborted") throw new Error("stopped");
 		if (answer.error || !summary) throw new Error(`the summary failed: ${answer.error ?? "it is empty"}`);
@@ -261,6 +358,10 @@ async function compact(host: Host, id: string, { instructions, all }: { instruct
 }
 
 function titleFrom(text: string): string {
-	const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "New session";
+	const line =
+		text
+			.split("\n")
+			.map((l) => l.trim())
+			.find(Boolean) ?? "New session";
 	return line.length <= 60 ? line : `${line.slice(0, 60).replace(/\s+\S*$/, "")}…`;
 }

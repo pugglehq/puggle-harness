@@ -11,6 +11,7 @@ Choose the smallest thing that does it:
 | Add a model or an endpoint | `models.json` | [Models](models.md#your-own-provider-modelsjson) |
 | Add a tool, a command, a rule | A plugin's `index.ts` | [Plugins](plugins.md) |
 | Add or replace a part of the window | A plugin's `page.tsx` | [Interface](interface.md) |
+| Make a part look like the app's own | Its classes and parts | [Style](style.md) |
 | Change how a built-in feature works | Your own copy of its plugin | [Below](#change-a-built-in-feature) |
 
 Personal files are in `~/.config/puggle/`, a project's in its `.puggle/` folder. Those load once you trust the folder:

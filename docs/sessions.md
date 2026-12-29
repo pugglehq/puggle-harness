@@ -26,6 +26,7 @@ The marker in the conversation opens the summary. The full history stays in the 
 | `history` | Finds earlier messages of the session, also summarized ones |
 | `handoff` | A fresh context with only what it writes down, when you ask for it |
 | `generate_image` | A picture, with a [provider that has them](models.md#pictures) |
+| `widget` | Runs code in a widget the person has open, and answers what it returned |
 | `docs` | This documentation |
 | `plugins` | Lists, starts and reloads plugins |
 
@@ -64,6 +65,31 @@ sessions below: that is how to give **instructions** to all agents of a space. A
 - **Board**: boxes, arrows, text and drawing, for you and the agent. Scroll to move, `⌘`-scroll to zoom, Backspace
   deletes the selected shape.
 - **Widget**: a page the agent wrote. It runs in a sandbox of its own, without the network or access to the app.
+  Its script can call `pi.send(text)` to send a message into the conversation.
+
+## Apps
+
+Anything beside the conversation that talks is an app: a **widget**, a **board**, a **document**, or a plugin of
+yours. An app sends into the conversation with `apps.send` (`call("apps.send", …)` in the window,
+`host.call("apps.send", …)` in the engine): `{ sessionId, app: { id, name }, text, data?, requestId? }`. The person
+reads it as the app's message (a card with the app's name, its words, and a chip for the thing it names), and the
+agent reads it as an input that starts with `<sender kind="app" app="…" name="…"/>`, the words after it, and its data
+as JSON in an `<app-data>` block. Who sent it is kept beside the words, not in them, and the tags are made from it:
+written in what you type or in an app's words, they are taken apart. A `requestId` makes a retried send go in once, and an app sends 4 messages in 30 seconds into
+a session at most, so a page that sends in a loop cannot keep the agent running. The agent answers in the conversation
+as usual.
+
+From the apps that come with Puggle:
+
+- On a **board**, *Ask the agent* sends the board's shapes and your note.
+- In a **document**, *Ask the agent* sends your note and the text you selected.
+- In a **widget**, `pi.send(text)` sends from the page itself; text or a JSON value goes to the `text`.
+- With the **things** tool, the agent can `open` a thing beside the conversation (a board, a document, a widget),
+  and its `widget` tool runs code in a widget the person has open — one of its session, its space, or a global one. The page gets it as its own `pi`, may return a
+  value or a promise, and what it returns is the tool's answer.
+
+`apps.open` is how an app or the agent shows a thing or a panel beside the conversation; the `apps` plugin turns
+that event into the window's side panel.
 
 ## Changes
 

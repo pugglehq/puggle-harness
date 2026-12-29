@@ -68,6 +68,7 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf rpm
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - run: bunx biome ci
       - run: bun run app --bundles ${{ matrix.bundles }}
       # After it: a terminal of Windows is the built program's work.
       - run: bun test

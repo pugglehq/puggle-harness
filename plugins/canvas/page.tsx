@@ -1,8 +1,14 @@
-import { ask, call, definePage, IconButton, t, toast, useEffect, useRef, useState, type Key, type Thing } from "puggle/page";
+import { ask, attempt, call, definePage, Icon, IconButton, t, toast, useEffect, useRef, useState, type Key, type Thing } from "puggle/page";
 import type { Shape } from "./shapes.ts";
 
 type Tool = "select" | "pen" | "rect" | "text" | "arrow";
-const tools: [Tool, string][] = [["select", "pointer"], ["pen", "edit"], ["rect", "square"], ["arrow", "arrow"], ["text", "letter"]];
+const tools: [Tool, string][] = [
+	["select", "pointer"],
+	["pen", "edit"],
+	["rect", "square"],
+	["arrow", "arrow"],
+	["text", "letter"],
+];
 
 function Board({ thing }: { thing: Thing }) {
 	const svg = useRef<SVGSVGElement>(null);
@@ -31,6 +37,21 @@ function Board({ thing }: { thing: Thing }) {
 			setShapes(now.data.shapes);
 		}
 	};
+	/** Asks the agent of the board's session to look at the board as it is now. */
+	const askAgent = async () => {
+		const sessionId = thing.place.startsWith("session:") ? thing.place.slice(8) : null;
+		if (!sessionId) return toast(t("apps.noSession"), "error");
+		const what = await ask({ kind: "input", title: t("apps.askBoard"), placeholder: t("apps.askPlaceholder") });
+		if (!what) return;
+		await attempt(
+			call("apps.send", {
+				sessionId,
+				app: { id: "board", name: thing.title },
+				text: what,
+				data: { thingId: thing.id, title: thing.title, shapes },
+			}),
+		);
+	};
 	const point = (e: { clientX: number; clientY: number }): [number, number] => {
 		const box = svg.current!.getBoundingClientRect();
 		return [Math.round((e.clientX - box.left) / view.scale + view.x), Math.round((e.clientY - box.top) / view.scale + view.y)];
@@ -52,11 +73,25 @@ function Board({ thing }: { thing: Thing }) {
 		let next = shapes;
 		const move = (m: PointerEvent) => {
 			const [mx, my] = point(m);
-			if (tool === "select" && !hit) return setView({ ...view, x: view.x - (m.clientX - e.clientX) / view.scale, y: view.y - (m.clientY - e.clientY) / view.scale });
+			if (tool === "select" && !hit)
+				return setView({ ...view, x: view.x - (m.clientX - e.clientX) / view.scale, y: view.y - (m.clientY - e.clientY) / view.scale });
 			if (hit) next = shapes.map((s) => (s.id === hit ? { ...s, x: s.x + mx - x, y: s.y + my - y } : s));
-			else if (tool === "rect") next = [...shapes, { id, type: "rect", x: Math.min(x, mx), y: Math.min(y, my), w: Math.abs(mx - x), h: Math.abs(my - y) }];
+			else if (tool === "rect")
+				next = [...shapes, { id, type: "rect", x: Math.min(x, mx), y: Math.min(y, my), w: Math.abs(mx - x), h: Math.abs(my - y) }];
 			else if (tool === "arrow") next = [...shapes, { id, type: "arrow", x, y, w: mx - x, h: my - y }];
-			else next = [...shapes, { id, type: "path", x, y, w: 0, h: 0, points: [...(next === shapes ? [[0, 0] as [number, number]] : next.at(-1)!.points!), [mx - x, my - y]] }];
+			else
+				next = [
+					...shapes,
+					{
+						id,
+						type: "path",
+						x,
+						y,
+						w: 0,
+						h: 0,
+						points: [...(next === shapes ? [[0, 0] as [number, number]] : next.at(-1)!.points!), [mx - x, my - y]],
+					},
+				];
 			setShapes(next);
 		};
 		const up = () => {
@@ -85,15 +120,60 @@ function Board({ thing }: { thing: Thing }) {
 	}, []);
 	return (
 		<div className="board">
-			<div className="board-tools">{tools.map(([id, icon]) => <IconButton key={id} icon={icon} on={tool === id} label={t(`board.${id}` as Key)} onClick={() => setTool(id)} />)}</div>
-			<svg ref={svg} tabIndex={0} className={tool === "select" ? undefined : "drawing"} onPointerDown={down} onKeyDown={(e) => (e.key === "Backspace" || e.key === "Delete") && selected && save(shapes.filter((s) => s.id !== selected))}>
-				<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="context-stroke" /></marker></defs>
-				<g transform={`scale(${view.scale}) translate(${-view.x} ${-view.y})`}>{shapes.map((s) => (
-					<g key={s.id} data-shape={s.id} className={selected === s.id ? "selected" : undefined} transform={`translate(${s.x} ${s.y})`} style={{ color: s.color ?? "var(--ink)" }}>
-						{s.type === "rect" ? <rect width={s.w} height={s.h} rx="8" /> : s.type === "ellipse" ? <ellipse cx={s.w / 2} cy={s.h / 2} rx={s.w / 2} ry={s.h / 2} /> : s.type === "arrow" ? <line x2={s.w} y2={s.h} markerEnd="url(#head)" /> : s.type === "path" ? <polyline points={(s.points ?? []).map((p) => p.join(",")).join(" ")} /> : null}
-						<text x={s.type === "text" ? 0 : s.w / 2} y={s.type === "text" ? 0 : s.h / 2} textAnchor={s.type === "text" ? "start" : "middle"} dominantBaseline={s.type === "text" ? "hanging" : "central"}>{(s.text ?? "").split("\n").map((line, i) => <tspan key={i} x={s.type === "text" ? 0 : s.w / 2} dy={i ? "1.25em" : 0}>{line}</tspan>)}</text>
-					</g>
-				))}</g>
+			<button type="button" className="chip board-send" onClick={() => void askAgent()}>
+				<Icon name="send" size={12} />
+				{t("apps.ask")}
+			</button>
+			<div className="board-tools">
+				{tools.map(([id, icon]) => (
+					<IconButton key={id} icon={icon} on={tool === id} label={t(`board.${id}` as Key)} onClick={() => setTool(id)} />
+				))}
+			</div>
+			<svg
+				ref={svg}
+				tabIndex={0}
+				className={tool === "select" ? undefined : "drawing"}
+				onPointerDown={down}
+				onKeyDown={(e) => (e.key === "Backspace" || e.key === "Delete") && selected && save(shapes.filter((s) => s.id !== selected))}
+			>
+				<defs>
+					<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+						<path d="M0 0 10 5 0 10z" fill="context-stroke" />
+					</marker>
+				</defs>
+				<g transform={`scale(${view.scale}) translate(${-view.x} ${-view.y})`}>
+					{shapes.map((s) => (
+						<g
+							key={s.id}
+							data-shape={s.id}
+							className={selected === s.id ? "selected" : undefined}
+							transform={`translate(${s.x} ${s.y})`}
+							style={{ color: s.color ?? "var(--ink)" }}
+						>
+							{s.type === "rect" ? (
+								<rect width={s.w} height={s.h} rx="8" />
+							) : s.type === "ellipse" ? (
+								<ellipse cx={s.w / 2} cy={s.h / 2} rx={s.w / 2} ry={s.h / 2} />
+							) : s.type === "arrow" ? (
+								<line x2={s.w} y2={s.h} markerEnd="url(#head)" />
+							) : s.type === "path" ? (
+								<polyline points={(s.points ?? []).map((p) => p.join(",")).join(" ")} />
+							) : null}
+							<text
+								x={s.type === "text" ? 0 : s.w / 2}
+								y={s.type === "text" ? 0 : s.h / 2}
+								textAnchor={s.type === "text" ? "start" : "middle"}
+								dominantBaseline={s.type === "text" ? "hanging" : "central"}
+							>
+								{(s.text ?? "").split("\n").map((line, i) => (
+									<tspan key={i} x={s.type === "text" ? 0 : s.w / 2} dy={i ? "1.25em" : 0}>
+										{line}
+									</tspan>
+								))}
+							</text>
+						</g>
+					))}
+				</g>
 			</svg>
 		</div>
 	);

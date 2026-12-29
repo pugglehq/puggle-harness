@@ -1,7 +1,18 @@
 import { cx, memo, t, useMemo, type ReactNode } from "puggle/page";
 
-export interface Line { kind: "add" | "del" | "same" | "hunk"; text: string; old?: number; new?: number }
-export interface FileDiff { path: string; lines: Line[]; added: number; removed: number; binary: boolean }
+export interface Line {
+	kind: "add" | "del" | "same" | "hunk";
+	text: string;
+	old?: number;
+	new?: number;
+}
+export interface FileDiff {
+	path: string;
+	lines: Line[];
+	added: number;
+	removed: number;
+	binary: boolean;
+}
 
 export function parseDiff(diff: string): FileDiff[] {
 	const files: FileDiff[] = [];
@@ -40,23 +51,65 @@ export function parseDiff(diff: string): FileDiff[] {
 	return files;
 }
 
-export const Diff = memo(function Diff({ diff, onLine, below }: { diff: string; onLine?(file: string, line: Line): void; below?(file: string, line: Line): ReactNode }) {
+export const Diff = memo(function Diff({
+	diff,
+	onLine,
+	below,
+}: {
+	diff: string;
+	onLine?(file: string, line: Line): void;
+	below?(file: string, line: Line): ReactNode;
+}) {
 	const files = useMemo(() => parseDiff(diff), [diff]);
-	const body = (file: FileDiff) => file.binary ? <p className="muted pad">{t("files.binary")}</p> : (
-		<div className="diff-lines">{file.lines.map((line, i) => {
-			const n = line.new ?? line.old;
-			return (
-				<div key={i}>
-					<div className={cx("diff-line", line.kind)}>
-						{onLine && line.kind !== "hunk" ? <button type="button" className="number" title={t("changes.comment")} aria-label={`${t("changes.comment")} ${n}`} onClick={() => onLine(file.path, line)}>{n}</button> : <span className="number">{n}</span>}
-						<code>{line.kind === "hunk" ? `⋯ ${line.text}` : line.text || " "}</code>
+	const body = (file: FileDiff) =>
+		file.binary ? (
+			<p className="muted pad">{t("files.binary")}</p>
+		) : (
+			<div className="diff-lines">
+				{file.lines.map((line, i) => {
+					const n = line.new ?? line.old;
+					return (
+						<div key={i}>
+							<div className={cx("diff-line", line.kind)}>
+								{onLine && line.kind !== "hunk" ? (
+									<button
+										type="button"
+										className="number"
+										title={t("changes.comment")}
+										aria-label={`${t("changes.comment")} ${n}`}
+										onClick={() => onLine(file.path, line)}
+									>
+										{n}
+									</button>
+								) : (
+									<span className="number">{n}</span>
+								)}
+								<code>{line.kind === "hunk" ? `⋯ ${line.text}` : line.text || " "}</code>
+							</div>
+							{below?.(file.path, line)}
+						</div>
+					);
+				})}
+			</div>
+		);
+	return (
+		<>
+			{files.map((file, i) =>
+				file.path ? (
+					<details key={file.path + i} className="diff" open={file.lines.length < 600}>
+						<summary>
+							<span className="path">{file.path}</span>
+							<span className="added">+{file.added}</span>
+							<span className="removed">−{file.removed}</span>
+						</summary>
+						{body(file)}
+					</details>
+				) : (
+					<div key={i} className="diff">
+						{body(file)}
 					</div>
-					{below?.(file.path, line)}
-				</div>
-			);
-		})}</div>
+				),
+			)}
+		</>
 	);
-	return <>{files.map((file, i) => file.path ? (
-		<details key={file.path + i} className="diff" open={file.lines.length < 600}><summary><span className="path">{file.path}</span><span className="added">+{file.added}</span><span className="removed">−{file.removed}</span></summary>{body(file)}</details>
-	) : <div key={i} className="diff">{body(file)}</div>)}</>;
 });

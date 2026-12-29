@@ -7,8 +7,21 @@ const root = join(import.meta.dir, "..");
 const examples = join(root, "examples");
 
 test("the examples load, and the gate asks", async () => {
-	await using w = await world((b) => (said(b) === "clean" ? { tool: "bash", input: { command: "rm -rf x" } } : said(b) === "plan" ? { tool: "todo", input: { items: [{ text: "a", done: true }] } } : "ok"), { plugins: (f) => cpSync(examples, f, { recursive: true }) });
-	expect(w.kernel.rows.filter((r) => r.layer === "personal").map((r) => [r.name, r.error])).toEqual([["docker", undefined], ["midnight-theme", undefined], ["permission-gate", undefined], ["todo", undefined]]);
+	await using w = await world(
+		(b) =>
+			said(b) === "clean"
+				? { tool: "bash", input: { command: "rm -rf x" } }
+				: said(b) === "plan"
+					? { tool: "todo", input: { items: [{ text: "a", done: true }] } }
+					: "ok",
+		{ plugins: (f) => cpSync(examples, f, { recursive: true }) },
+	);
+	expect(w.kernel.rows.filter((r) => r.layer === "personal").map((r) => [r.name, r.error])).toEqual([
+		["docker", undefined],
+		["midnight-theme", undefined],
+		["permission-gate", undefined],
+		["todo", undefined],
+	]);
 	const s = await w.session();
 	const asked = w.until((e) => e.type === "question");
 	const end = w.ask(s, "clean");
@@ -30,12 +43,19 @@ test("the starter a person or an agent makes works", async () => {
 
 /** The code in the docs, as plugins of their own. */
 test("the code in the docs builds", async () => {
-	const blocks = ["plugins", "interface", "recipes"].flatMap((page) => [...readFileSync(join(root, `docs/${page}.md`), "utf8").matchAll(/```(tsx?)\n([\s\S]*?)```/g)].filter((m) => m[2].includes("export default")).map((m, i) => ({ name: `${page}-${i}`, kind: m[1], code: m[2] })));
+	const blocks = ["plugins", "interface", "recipes"].flatMap((page) =>
+		[...readFileSync(join(root, `docs/${page}.md`), "utf8").matchAll(/```(tsx?)\n([\s\S]*?)```/g)]
+			.filter((m) => m[2].includes("export default"))
+			.map((m, i) => ({ name: `${page}-${i}`, kind: m[1], code: m[2] })),
+	);
 	expect(blocks.length).toBeGreaterThan(8);
-	await using w = await world(undefined, { plugins: (f) => blocks.forEach((b) => {
-		cpSync(join(examples, "todo"), join(f, b.name), { recursive: true });
-		for (const old of ["index.ts", "page.tsx"]) Bun.spawnSync(["rm", join(f, b.name, old)]);
-		writeFileSync(join(f, b.name, b.kind === "tsx" ? "page.tsx" : "index.ts"), b.code);
-	}) });
+	await using w = await world(undefined, {
+		plugins: (f) =>
+			blocks.forEach((b) => {
+				cpSync(join(examples, "todo"), join(f, b.name), { recursive: true });
+				for (const old of ["index.ts", "page.tsx"]) Bun.spawnSync(["rm", join(f, b.name, old)]);
+				writeFileSync(join(f, b.name, b.kind === "tsx" ? "page.tsx" : "index.ts"), b.code);
+			}),
+	});
 	expect(w.kernel.rows.filter((r) => r.error).map((r) => `${r.name}: ${r.error}`)).toEqual([]);
 });

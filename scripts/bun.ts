@@ -17,11 +17,19 @@ export async function fetchBun(): Promise<string> {
 		return r.bytes();
 	};
 	const [zip, sums] = await Promise.all([get(`${name}.zip`), get("SHASUMS256.txt")]);
-	const wanted = new TextDecoder().decode(sums).split("\n").find((l) => l.endsWith(`  ${name}.zip`))?.split(" ")[0];
+	const wanted = new TextDecoder()
+		.decode(sums)
+		.split("\n")
+		.find((l) => l.endsWith(`  ${name}.zip`))
+		?.split(" ")[0];
 	if (!wanted || wanted !== createHash("sha256").update(zip).digest("hex")) throw new Error(`${name}.zip does not match its checksum`);
 	writeFileSync(join(cache, "bun.zip"), zip);
 	// Windows has no unzip, and its tar reads zip files.
-	const r = Bun.spawnSync(windows ? ["C:\\Windows\\System32\\tar.exe", "-xf", join(cache, "bun.zip"), "-C", cache] : ["unzip", "-qo", join(cache, "bun.zip"), "-d", cache]);
+	const r = Bun.spawnSync(
+		windows
+			? ["C:\\Windows\\System32\\tar.exe", "-xf", join(cache, "bun.zip"), "-C", cache]
+			: ["unzip", "-qo", join(cache, "bun.zip"), "-d", cache],
+	);
 	if (r.exitCode || !existsSync(program)) throw new Error("unzip failed");
 	return program;
 }

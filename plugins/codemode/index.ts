@@ -7,15 +7,23 @@ const LEFT_OUT = new Set(["run_script", "handoff"]);
 
 export default definePlugin((host) => {
 	let module: Promise<WebAssembly.Module> | undefined;
-	const wasm = () => (module ??= (async () => {
-		const own = join(host.folder, "quickjs.wasm");
-		return WebAssembly.compile(await Bun.file(existsSync(own) ? own : Bun.resolveSync("quickjs-wasi/quickjs.wasm", host.folder)).bytes() as BufferSource);
-	})());
+	const wasm = () =>
+		(module ??= (async () => {
+			const own = join(host.folder, "quickjs.wasm");
+			return WebAssembly.compile(
+				(await Bun.file(existsSync(own) ? own : Bun.resolveSync("quickjs-wasi/quickjs.wasm", host.folder)).bytes()) as BufferSource,
+			);
+		})());
 
 	host.tool<{ code: string }>({
 		name: "run_script",
-		description: "Run JavaScript that calls your other tools: `const text = await tools.read({ path })`. Each answers its text and throws when it fails. Loop, filter and combine here instead of making many calls; only what you `return` or `print()` comes back. No files, network or modules but through tools. `tools.names()` lists them.",
-		parameters: { type: "object", properties: { code: { type: "string", description: "The body of an async function" } }, required: ["code"] },
+		description:
+			"Run JavaScript that calls your other tools: `const text = await tools.read({ path })`. Each answers its text and throws when it fails. Loop, filter and combine here instead of making many calls; only what you `return` or `print()` comes back. No files, network or modules but through tools. `tools.names()` lists them.",
+		parameters: {
+			type: "object",
+			properties: { code: { type: "string", description: "The body of an async function" } },
+			required: ["code"],
+		},
 		async run({ code }, call) {
 			const agent = host.use(Agent);
 			const tools = new Map((await agent.tools(call.session)).filter((t) => !LEFT_OUT.has(t.name)).map((t): [string, Tool] => [t.name, t]));
@@ -29,7 +37,12 @@ export default definePlugin((host) => {
 			};
 			{
 				using print = vm.newFunction("print", (...args) => {
-					const line = `${args.map((a) => { const v = vm.dump(a); return typeof v === "string" ? v : JSON.stringify(v); }).join(" ")}\n`;
+					const line = `${args
+						.map((a) => {
+							const v = vm.dump(a);
+							return typeof v === "string" ? v : JSON.stringify(v);
+						})
+						.join(" ")}\n`;
 					printed += line;
 					call.output(line);
 					return vm.undefined;
@@ -39,17 +52,24 @@ export default definePlugin((host) => {
 					const [name, input] = [args[0].toString(), JSON.parse(args[1].toString())];
 					const deferred = vm.newPromise();
 					const tool = tools.get(name);
-					const work = !tool ? Promise.reject(new Error(`no tool ${name}`)) : ++steps > 500 ? Promise.reject(new Error("a script makes at most 500 calls")) : agent.call(call.session, tool, `${call.callId}.${steps}`, input, call.signal);
-					work.then((r) => {
-						if (!active) return;
-						if (r.isError) deferred.reject(vm.newError(textOf(r.content)));
-						else deferred.resolve(vm.newString(textOf(r.content)));
-						turn();
-					}, (error) => {
-						if (!active) return;
-						deferred.reject(vm.newError(errorText(error)));
-						turn();
-					});
+					const work = !tool
+						? Promise.reject(new Error(`no tool ${name}`))
+						: ++steps > 500
+							? Promise.reject(new Error("a script makes at most 500 calls"))
+							: agent.call(call.session, tool, `${call.callId}.${steps}`, input, call.signal);
+					work.then(
+						(r) => {
+							if (!active) return;
+							if (r.isError) deferred.reject(vm.newError(textOf(r.content)));
+							else deferred.resolve(vm.newString(textOf(r.content)));
+							turn();
+						},
+						(error) => {
+							if (!active) return;
+							deferred.reject(vm.newError(errorText(error)));
+							turn();
+						},
+					);
 					return deferred.handle;
 				});
 				vm.setProp(vm.global, "__call", invoke);

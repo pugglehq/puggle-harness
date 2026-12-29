@@ -56,4 +56,4 @@ For starting the app from a terminal: `Puggle Harness.app/Contents/MacOS/puggle`
 | `PUGGLE_WATCH=1` | Reloads plugins as you save them |
 | `PUGGLE_INSPECT=1` | Lets Safari's Web Inspector look into the window |
 | `PUGGLE_TRACE=1` | Prints how long the start takes |
-| `OPENCODE_API_KEY`, `ANTHROPIC_API_KEY` | Keys used when nothing is signed in |
+| `OPENCODE_API_KEY`, `FIREWORKS_API_KEY`, `ANTHROPIC_API_KEY` | Keys used when nothing is signed in |

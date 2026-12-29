@@ -21,7 +21,10 @@ const points = Array.from({ length: 360 }, (_, i) => {
 	return `${at(Math.cos((i * Math.PI) / 180))} ${at(Math.sin((i * Math.PI) / 180))}`;
 });
 const run = (program: string, args: string[]) => {
-	const r = Bun.spawnSync([program, ...args], { cwd: root, env: { DEVELOPER_DIR: "/Applications/Xcode.app/Contents/Developer", ...process.env } });
+	const r = Bun.spawnSync([program, ...args], {
+		cwd: root,
+		env: { DEVELOPER_DIR: "/Applications/Xcode.app/Contents/Developer", ...process.env },
+	});
 	if (r.exitCode) throw new Error(`${program}: ${r.stdout}${r.stderr}`);
 };
 const work = mkdtempSync(join(tmpdir(), "icon-"));
@@ -40,9 +43,35 @@ mkdirSync(layers, { recursive: true });
 // The system cuts the corners, so the color fills the square and the drawing grows with it.
 const big = `<g transform="translate(512 512) scale(1.2427) translate(-512 -512)">${glyph}</g>`;
 writeFileSync(join(layers, "puggle.svg"), svg(big));
-const group = { layers: [{ glass: false, "image-name": "puggle.svg", name: "puggle" }], shadow: { kind: "none", opacity: 0 }, translucency: { enabled: false, value: 0 } };
-writeFileSync(join(work, "AppIcon.icon/icon.json"), JSON.stringify({ fill: { solid: "srgb:0.04314,0.04314,0.04706,1.00000" }, groups: [group], "supported-platforms": { squares: ["macOS"] } }));
+const group = {
+	layers: [{ glass: false, "image-name": "puggle.svg", name: "puggle" }],
+	shadow: { kind: "none", opacity: 0 },
+	translucency: { enabled: false, value: 0 },
+};
+writeFileSync(
+	join(work, "AppIcon.icon/icon.json"),
+	JSON.stringify({
+		fill: { solid: "srgb:0.04314,0.04314,0.04706,1.00000" },
+		groups: [group],
+		"supported-platforms": { squares: ["macOS"] },
+	}),
+);
 const out = join(work, "out");
 mkdirSync(out);
-run("xcrun", ["actool", join(work, "AppIcon.icon"), "--compile", out, "--app-icon", "AppIcon", "--platform", "macosx", "--minimum-deployment-target", "26.0", "--output-partial-info-plist", join(work, "partial.plist"), "--errors", "--warnings"]);
+run("xcrun", [
+	"actool",
+	join(work, "AppIcon.icon"),
+	"--compile",
+	out,
+	"--app-icon",
+	"AppIcon",
+	"--platform",
+	"macosx",
+	"--minimum-deployment-target",
+	"26.0",
+	"--output-partial-info-plist",
+	join(work, "partial.plist"),
+	"--errors",
+	"--warnings",
+]);
 cpSync(join(out, "Assets.car"), join(icons, "Assets.car"));

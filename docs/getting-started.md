@@ -36,7 +36,9 @@ cannot do.
 | `/` | A command, a prompt template or a skill |
 | Paste or drop | An image |
 
-The ring shows how full the model's context is; point at it for tokens and cost.
+The ring shows how full the model's context is. A press opens it: the tokens used, what this session cost, what the
+month cost on the conversation's provider — with the limits of its plan when it tells them, such as Claude Code's
+5 hours and week or OpenCode Go's 5 hours, week and month — and what it cost on all of them.
 
 ## Quitting while agents work
 

@@ -14,7 +14,12 @@ export default definePlugin((host) => {
 		await host.store.backup(draft);
 		renameSync(draft, today);
 		// Copies made before a restore have other names, and stay.
-		for (const old of readdirSync(folder).filter((f) => /^\d+\.db$/.test(f)).sort().reverse().slice(7)) rmSync(join(folder, old));
+		for (const old of readdirSync(folder)
+			.filter((f) => /^\d+\.db$/.test(f))
+			.sort()
+			.reverse()
+			.slice(7))
+			rmSync(join(folder, old));
 	};
 	if (host.process !== "main") return;
 	const timer = setTimeout(() => void daily().catch((e) => host.notify(`backup: ${errorText(e)}`, "error")), 20_000);
@@ -24,7 +29,12 @@ export default definePlugin((host) => {
 		if (existsSync(path)) throw new Error(`${path} exists already`);
 		await host.store.backup(path);
 	});
-	host.method("app.backups", () => (existsSync(folder) ? readdirSync(folder) : []).filter((f) => f.endsWith(".db")).map((f) => ({ path: join(folder, f), createdAt: Math.round(statSync(join(folder, f)).mtimeMs) })).sort((a, b) => b.createdAt - a.createdAt));
+	host.method("app.backups", () =>
+		(existsSync(folder) ? readdirSync(folder) : [])
+			.filter((f) => f.endsWith(".db"))
+			.map((f) => ({ path: join(folder, f), createdAt: Math.round(statSync(join(folder, f)).mtimeMs) }))
+			.sort((a, b) => b.createdAt - a.createdAt),
+	);
 	/** Checked now, put in place at the next start. */
 	host.method("app.restore", ({ path }) => {
 		const draft = join(host.paths.data, "restore.tmp");

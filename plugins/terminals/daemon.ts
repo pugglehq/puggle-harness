@@ -16,12 +16,26 @@ export const PROTOCOL = 1;
 const KEPT = 1024 * 1024;
 const windows = process.platform === "win32";
 
-interface Kept { session: string; title: string; startedAt: number; child: any; chunks: Uint8Array[]; size: number }
+interface Kept {
+	session: string;
+	title: string;
+	startedAt: number;
+	child: any;
+	chunks: Uint8Array[];
+	size: number;
+}
 type Client = Socket<{ text: TextDecoder; rest: string; out: Uint8Array[]; known: boolean }>;
 
 /** The same as Bun's own, through app/src/pty.rs. */
 function onWindows(command: string[], { cwd, env, terminal: { cols, rows, data } }: any) {
-	const child: any = Bun.spawn([process.env.PUGGLE_WINDOW!, "--pty", String(cols), String(rows), ...command], { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "ignore", windowsHide: true });
+	const child: any = Bun.spawn([process.env.PUGGLE_WINDOW!, "--pty", String(cols), String(rows), ...command], {
+		cwd,
+		env,
+		stdin: "pipe",
+		stdout: "pipe",
+		stderr: "ignore",
+		windowsHide: true,
+	});
 	const send = (kind: string, a: number, body = new Uint8Array()) => {
 		const head = new DataView(new ArrayBuffer(5));
 		head.setUint8(0, kind.charCodeAt(0));
@@ -30,11 +44,20 @@ function onWindows(command: string[], { cwd, env, terminal: { cols, rows, data }
 		child.stdin.write(body);
 		void child.stdin.flush();
 	};
-	void (async () => { for await (const chunk of child.stdout) data(null, chunk); })();
-	return { exited: child.exited, kill: () => child.kill(), terminal: {
-		write: (text: string) => { const bytes = new TextEncoder().encode(text); send("d", bytes.length, bytes); },
-		resize: (cols: number, rows: number) => send("r", cols * 65536 + rows),
-	} };
+	void (async () => {
+		for await (const chunk of child.stdout) data(null, chunk);
+	})();
+	return {
+		exited: child.exited,
+		kill: () => child.kill(),
+		terminal: {
+			write: (text: string) => {
+				const bytes = new TextEncoder().encode(text);
+				send("d", bytes.length, bytes);
+			},
+			resize: (cols: number, rows: number) => send("r", cols * 65536 + rows),
+		},
+	};
 }
 
 export async function serve(path: string, key = "") {
@@ -60,10 +83,12 @@ export async function serve(path: string, key = "") {
 	const ops: Record<string, (m: any) => unknown> = {
 		open({ terminal, session, title, command, cwd, env, cols, rows }) {
 			const t: Kept = { session, title, startedAt: Date.now(), chunks: [], size: 0, child: null };
-			t.child = (windows ? onWindows : Bun.spawn as any)(command, {
-				cwd, env: { ...process.env, ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
+			t.child = (windows ? onWindows : (Bun.spawn as any))(command, {
+				cwd,
+				env: { ...process.env, ...env, TERM: "xterm-256color", COLORTERM: "truecolor" },
 				terminal: {
-					cols, rows,
+					cols,
+					rows,
 					data(_: unknown, bytes: Uint8Array) {
 						const copy = new Uint8Array(bytes);
 						t.chunks.push(copy);
@@ -75,11 +100,13 @@ export async function serve(path: string, key = "") {
 			} as any);
 			all.set(terminal, t);
 			// Its last words may come a moment after its end.
-			void t.child.exited.then(() => setTimeout(() => {
-				all.delete(terminal);
-				tell({ ended: terminal });
-				rest();
-			}, 30));
+			void t.child.exited.then(() =>
+				setTimeout(() => {
+					all.delete(terminal);
+					tell({ ended: terminal });
+					rest();
+				}, 30),
+			);
 		},
 		list: () => [...all].map(([id, { session, title, startedAt }]) => ({ id, session, title, startedAt })),
 		write: ({ terminal, text }) => void all.get(terminal)?.child.terminal.write(text),
@@ -97,10 +124,11 @@ export async function serve(path: string, key = "") {
 	let ending: Timer | undefined;
 	const rest = () => {
 		clearTimeout(ending);
-		if (!all.size && !clients.size) ending = setTimeout(() => {
-			if (!windows) rmSync(path, { force: true });
-			process.exit(0);
-		}, 5000);
+		if (!all.size && !clients.size)
+			ending = setTimeout(() => {
+				if (!windows) rmSync(path, { force: true });
+				process.exit(0);
+			}, 5000);
 	};
 	const listen = () => {
 		if (!windows) rmSync(path, { force: true });
@@ -151,7 +179,10 @@ export async function serve(path: string, key = "") {
 if (import.meta.main) {
 	const path = process.argv[2];
 	// Two windows may start one at once: the second leaves the first alone.
-	const taken = await Bun.connect({ unix: path, socket: { data() {} } }).then((s) => (s.end(), true), () => false);
+	const taken = await Bun.connect({ unix: path, socket: { data() {} } }).then(
+		(s) => (s.end(), true),
+		() => false,
+	);
 	if (taken) process.exit(0);
 	process.on("SIGHUP", () => {});
 	await serve(path, process.env.PUGGLE_KEEPER_KEY);

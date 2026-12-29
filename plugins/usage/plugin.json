@@ -1,0 +1,5 @@
+{
+	"title": "Usage",
+	"description": "Says what this month cost on every provider, and how much of its plan's limits the provider of a conversation has used. The context ring shows it.",
+	"icon": "M3.5 12.8V8.2M8 12.8V3.2M12.5 12.8V6.2"
+}

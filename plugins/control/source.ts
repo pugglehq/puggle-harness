@@ -6,5 +6,9 @@ export function sourceName(source: string): string {
 		return `${m[1]?.slice(1, -1) ? `${m[1].slice(1, -1)}-` : ""}${m[2]}`;
 	}
 	if (!/^(https:\/\/|ssh:\/\/|git@)/.test(source)) throw new Error("give a git address, or npm:package");
-	return source.replace(/\/+$/, "").replace(/\.git$/, "").split(/[/:]/).pop()!;
+	return source
+		.replace(/\/+$/, "")
+		.replace(/\.git$/, "")
+		.split(/[/:]/)
+		.pop()!;
 }

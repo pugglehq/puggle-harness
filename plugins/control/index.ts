@@ -19,15 +19,30 @@ export default definePlugin((host) => {
 		try {
 			if (source.startsWith("npm:")) {
 				mkdirSync(draft);
-				const meta: any = await (await fetch(`https://registry.npmjs.org/${source.slice(4).replace(/(.)@([^@/]+)$/, "$1/$2").replace(/^(@[^/]+)\/([^/]+)$/, "$1%2f$2")}`)).json();
+				const meta: any = await (
+					await fetch(
+						`https://registry.npmjs.org/${source
+							.slice(4)
+							.replace(/(.)@([^@/]+)$/, "$1/$2")
+							.replace(/^(@[^/]+)\/([^/]+)$/, "$1%2f$2")}`,
+					)
+				).json();
 				const version = meta.dist ? meta : meta.versions?.[meta["dist-tags"]?.latest];
 				if (!version?.dist?.tarball) throw new Error(`npm has no ${source.slice(4)}`);
 				const bytes = await (await fetch(version.dist.tarball)).bytes();
-				if (version.dist.integrity && `sha512-${new Bun.CryptoHasher("sha512").update(bytes).digest("base64")}` !== version.dist.integrity) throw new Error("the package does not match its checksum");
+				if (version.dist.integrity && `sha512-${new Bun.CryptoHasher("sha512").update(bytes).digest("base64")}` !== version.dist.integrity)
+					throw new Error("the package does not match its checksum");
 				await run(["tar", "-xzf", "-", "--strip-components=1", "-C", draft], { input: bytes });
 			} else await run(["git", "clone", "--depth", "1", "--", source, draft], { timeout: 300_000, env: { GIT_TERMINAL_PROMPT: "0" } });
-			const wants = existsSync(join(draft, "package.json")) ? JSON.parse(readFileSync(join(draft, "package.json"), "utf8")).dependencies : null;
-			if (wants && Object.keys(wants).length) await run([process.execPath, "install", "--production", "--ignore-scripts"], { cwd: draft, timeout: 300_000, env: { BUN_BE_BUN: "1" } });
+			const wants = existsSync(join(draft, "package.json"))
+				? JSON.parse(readFileSync(join(draft, "package.json"), "utf8")).dependencies
+				: null;
+			if (wants && Object.keys(wants).length)
+				await run([process.execPath, "install", "--production", "--ignore-scripts"], {
+					cwd: draft,
+					timeout: 300_000,
+					env: { BUN_BE_BUN: "1" },
+				});
 			await Bun.write(join(draft, SOURCE), source);
 			const old = join(folder, `.${newId()}`);
 			if (existsSync(own(name))) renameSync(own(name), old);
@@ -50,7 +65,8 @@ export default definePlugin((host) => {
 		if (!name || !existsSync(join(path, SOURCE))) throw new Error("this plugin was not installed here");
 		return name;
 	};
-	const row = async (name: string) => (await host.call("plugins.list")).find((r: any) => r.name === name) ?? Promise.reject(new Error(`no plugin ${name}`));
+	const row = async (name: string) =>
+		(await host.call("plugins.list")).find((r: any) => r.name === name) ?? Promise.reject(new Error(`no plugin ${name}`));
 	host.method("plugins.update", async ({ name }) => {
 		const { path } = await row(name);
 		await fetchPlugin(installed(path), readFileSync(join(path, SOURCE), "utf8"));
@@ -78,9 +94,18 @@ export default definePlugin((host) => {
 	host.method("plugins.new", async ({ name, title }) => {
 		const path = own(name);
 		if (existsSync(path)) throw new Error(`${path} exists already`);
-		await Bun.write(join(path, "plugin.json"), `${JSON.stringify({ title: title ?? name, description: "", icon: "puzzle" }, null, "\t")}\n`);
-		await Bun.write(join(path, "index.ts"), `import { definePlugin } from "puggle";\n\nexport default definePlugin((host) => {\n\thost.method("hello", () => "Hello from the engine");\n});\n`);
-		await Bun.write(join(path, "page.tsx"), `import { call, definePage, useEffect, useState } from "puggle/page";\n\nfunction Panel() {\n\tconst [text, setText] = useState("");\n\tuseEffect(() => void call("${name}.hello").then(setText), []);\n\treturn <p className="pad">{text}</p>;\n}\n\nexport default definePage((page) => {\n\tpage.panel({ id: "${name}", title: ${JSON.stringify(title ?? name)}, icon: "puzzle", component: Panel });\n});\n`);
+		await Bun.write(
+			join(path, "plugin.json"),
+			`${JSON.stringify({ title: title ?? name, description: "", icon: "puzzle" }, null, "\t")}\n`,
+		);
+		await Bun.write(
+			join(path, "index.ts"),
+			`import { definePlugin } from "puggle";\n\nexport default definePlugin((host) => {\n\thost.method("hello", () => "Hello from the engine");\n});\n`,
+		);
+		await Bun.write(
+			join(path, "page.tsx"),
+			`import { call, definePage, useEffect, useState } from "puggle/page";\n\nfunction Panel() {\n\tconst [text, setText] = useState("");\n\tuseEffect(() => void call("${name}.hello").then(setText), []);\n\treturn <p className="pad">{text}</p>;\n}\n\nexport default definePage((page) => {\n\tpage.panel({ id: "${name}", title: ${JSON.stringify(title ?? name)}, icon: "puzzle", component: Panel });\n});\n`,
+		);
 		await reload();
 		return { path };
 	});
@@ -97,12 +122,21 @@ export default definePlugin((host) => {
 	});
 	host.tool({
 		name: "plugins",
-		description: "This app's plugins: `list` them with their errors, `new` writes a starter in the person's plugin folder, `reload` loads changed ones.",
-		parameters: { type: "object", properties: { action: { enum: ["list", "new", "reload"] }, name: { type: "string" }, title: { type: "string" } }, required: ["action"] },
+		description:
+			"This app's plugins: `list` them with their errors, `new` writes a starter in the person's plugin folder, `reload` loads changed ones.",
+		parameters: {
+			type: "object",
+			properties: { action: { enum: ["list", "new", "reload"] }, name: { type: "string" }, title: { type: "string" } },
+			required: ["action"],
+		},
 		async run({ action, name, title }) {
 			if (action === "new") return `Made ${(await host.call("plugins.new", { name, title })).path}`;
 			const rows: any[] = await host.call(action === "reload" ? "plugins.reload" : "plugins.list");
-			return JSON.stringify(rows.filter((r) => action === "list" || r.layer !== "builtin" || r.error).map(({ name, layer, enabled, error, path }) => ({ name, layer, enabled, error, path })));
+			return JSON.stringify(
+				rows
+					.filter((r) => action === "list" || r.layer !== "builtin" || r.error)
+					.map(({ name, layer, enabled, error, types, path }) => ({ name, layer, enabled, error, types, path })),
+			);
 		},
 	});
 });

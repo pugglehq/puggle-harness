@@ -19,14 +19,20 @@ export async function start(emit: (event: any) => void, builtin = process.env.PU
 	const store = openStore(join(paths.data, "data.db"));
 	if (!store.spaces().length) store.putSpace({ id: newId(), name: "Home", color: "dusk", icon: "", folder: null, position: 0 });
 	const kernel = new Kernel(store, paths, emit);
-	kernel.workers = new Workers(process.env.PUGGLE_HOME, builtin, async (sessionId, { call, name, args }) => {
-		if (call === "method") return kernel.call(name, args[0]);
-		if (call === "ask") return kernel.ask(name, { ...args[0], sessionId });
-		const [method, ...rest] = args;
-		if (name === "kernel" && method === "plan") return kernel.plan();
-		if (name === "kernel") return kernel.workers!.everywhere(rest[0], rest[1]).then(() => kernel.call(rest[0], rest[1]));
-		return (kernel.use({ service: name }) as any)[method](...rest);
-	}, (event) => kernel.emit(event), (sessionId, error) => kernel.emit({ type: "processEnded", sessionId, error }));
+	kernel.workers = new Workers(
+		process.env.PUGGLE_HOME,
+		builtin,
+		async (sessionId, { call, name, args }) => {
+			if (call === "method") return kernel.call(name, args[0]);
+			if (call === "ask") return kernel.ask(name, { ...args[0], sessionId });
+			const [method, ...rest] = args;
+			if (name === "kernel" && method === "plan") return kernel.plan();
+			if (name === "kernel") return kernel.workers!.everywhere(rest[0], rest[1]).then(() => kernel.call(rest[0], rest[1]));
+			return (kernel.use({ service: name }) as any)[method](...rest);
+		},
+		(event) => kernel.emit(event),
+		(sessionId, error) => kernel.emit({ type: "processEnded", sessionId, error }),
+	);
 	// The kernel's own methods. Everything else is a plugin's.
 	kernel.serve("plugins.list", () => kernel.rows);
 	kernel.serve("plugins.reload", () => kernel.reload());
@@ -42,7 +48,11 @@ async function startSession(session: string) {
 	const wire = peer(send, ({ name, args }) => kernel.call(name, args[0]));
 	const kernel = new Kernel(openStore(join(paths.data, "data.db")), paths, (event) => send({ event }));
 	kernel.session = session;
-	kernel.main = { call: (method, params) => wire.ask("method", method, params), service: (name, method, args) => wire.ask("service", name, method, ...args), ask: (plugin, question) => wire.ask("ask", plugin, question) };
+	kernel.main = {
+		call: (method, params) => wire.ask("method", method, params),
+		service: (name, method, args) => wire.ask("service", name, method, ...args),
+		ask: (plugin, question) => wire.ask("ask", plugin, question),
+	};
 	kernel.serve("plugins.reload", () => kernel.reload().then(() => null));
 	process.on("message", (message: Wire) => void wire.receive(message));
 	const end = async () => {
@@ -66,13 +76,14 @@ function restoreChosen(data: string) {
 		// Closing it first writes what is still in its log into it.
 		openStore(current).close();
 		// Windows holds it until the last process of the engine before this one has ended.
-		for (let tries = 0; ; tries++) try {
-			renameSync(current, join(backups, `before-restore-${Date.now()}.db`));
-			break;
-		} catch (error) {
-			if (!windows || tries === 50) throw error;
-			Bun.sleepSync(100);
-		}
+		for (let tries = 0; ; tries++)
+			try {
+				renameSync(current, join(backups, `before-restore-${Date.now()}.db`));
+				break;
+			} catch (error) {
+				if (!windows || tries === 50) throw error;
+				Bun.sleepSync(100);
+			}
 	}
 	for (const rest of ["-wal", "-shm"]) rmSync(current + rest, { force: true });
 	renameSync(chosen, current);
@@ -103,14 +114,17 @@ async function serveWindow() {
 	};
 	const began = performance.now();
 	const kernel = await start(send);
-	if (process.env.PUGGLE_TRACE) console.error(`engine ready: ${Math.round(performance.now() - began)} ms, process ${Math.round(performance.now())} ms`);
+	if (process.env.PUGGLE_TRACE)
+		console.error(`engine ready: ${Math.round(performance.now() - began)} ms, process ${Math.round(performance.now())} ms`);
 	send({ type: "ready" });
 	if (process.env.PUGGLE_WATCH) {
 		let timer: Timer | undefined;
-		for (const folder of [kernel.paths.builtin, join(kernel.paths.config, "plugins")]) if (existsSync(folder)) watch(folder, { recursive: true }, () => {
-			clearTimeout(timer);
-			timer = setTimeout(() => void kernel.reload(), 150);
-		});
+		for (const folder of [kernel.paths.builtin, join(kernel.paths.config, "plugins")])
+			if (existsSync(folder))
+				watch(folder, { recursive: true }, () => {
+					clearTimeout(timer);
+					timer = setTimeout(() => void kernel.reload(), 150);
+				});
 	}
 	const end = async () => {
 		await Promise.race([kernel.close(), Bun.sleep(4500)]);

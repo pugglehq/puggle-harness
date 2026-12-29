@@ -66,7 +66,18 @@ code they began with. One whose new code does not build keeps running as it was,
 `host.storage`, not in variables.
 
 For npm packages, give the folder a `package.json` and run `bun install` in it. `console.log` goes to
-`engine.log` in the [data folder](configuration.md).
+`engine.log` in the [data folder](configuration.md), and so do the warnings and errors of a [`page.tsx`](interface.md),
+marked `[page:…]`.
+
+## Types
+
+A plugin of yours is type-checked as it loads, with the Bun the app carries, the way the app checks its own sources.
+What the checker finds — a wrong argument to `host.call`, a prop the component does not take — is under the plugin in
+Settings › Plugins, and in the `plugins` tool's list, a few seconds after it loaded. The plugin runs all the same, and
+never waits for the check: it is a warning, not a wall.
+
+Shapes that both sides use go in a `types.ts` beside `index.ts` and `page.tsx`, imported with `import type` in each.
+The checker sees both sides agree, and nothing of it reaches the bundle.
 
 ## Tools
 
@@ -150,6 +161,23 @@ with a dot is taken as it is: serve `app.search` and search is yours.
 
 `host.emit({ type: "my-event", … })` tells every window something.
 
+## Apps and the conversation
+
+An app of yours — a panel, a thing's view, a widget — can send into a session's conversation and have the agent
+answer it. Call `apps.send` from the window or the engine:
+
+```ts
+await host.call("apps.send", { sessionId, app: { id: "weather", name: "Weather" }, text: "It rains in Paris", data: { mm: 12 }, requestId });
+```
+
+The person sees it as the app's message (the transcript draws it, with the app's name and a chip for `data.thingId`);
+the agent reads `<sender kind="app" app="weather" name="Weather"/>`, the words, and `<app-data>…</app-data>`. The
+sender is the message's own `from`, and the tags are made from it when the request is: the same tags written in a
+person's or an app's words are taken apart. A `requestId` keeps a retried
+send from being placed twice, and an app sends 4 messages in 30 seconds into a session at most. `apps.open` shows a thing (`panel: "things"`, `value`: its
+id) or a panel beside the conversation; the agent gets the same through the `things` tool's `open`. The agent reaches
+an app through your tools as always (`host.tool`), and `widget` runs code in an open widget (`apps.runWidget`).
+
 ## Registries
 
 A registry is a named list plugins add to: `host.contribute(Registry, id, value, { order })`. The last to contribute an
@@ -164,8 +192,9 @@ id has it, a personal plugin before a built-in one. `host.get(Registry, id)` and
 | `MachineTypes` | A kind of machine: files, commands, terminals |
 | `VersionControl` | What the Changes panel asks |
 | `Mentions` | What `@` finds, and what the agent reads for it |
-| `PromptParts` | Pieces of the system prompt, by `order`: `role` 0, `instructions` 10, `skills` 20, `docs` 30, `place` 90 |
+| `PromptParts` | Pieces of the system prompt, by `order`: `role` 0, `instructions` 10, `skills` 20, `docs` 30, `apps` 35, `place` 90 |
 | `ToolSources` | Tools found out per session, such as an MCP server's |
+| `UsageSources` | By a provider's id: where it says how much of its plan's limits is used. `{ limits(refresh) }` answers `{ at, limits: [{ id, title, percent, resetsAt?, full?, note? }] }`, or null while nothing is known. The provider's own plugin gives it: Models for OpenCode Go, Claude Code for Claude Code |
 
 Your plugin may have registries too: `export const Reports = registry<Report>("acme.reports")`.
 

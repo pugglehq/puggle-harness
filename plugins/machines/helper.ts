@@ -15,8 +15,16 @@ const op = { exec: 1, cancel: 2, read: 3, write: 4, list: 5, files: 6, run: 7 };
 const IDLE = 300_000;
 
 function pack(...parts: (string | number | Uint8Array)[]): Uint8Array {
-	const number = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
-	return Buffer.concat(parts.flatMap((p) => (typeof p === "number" ? [number(p)] : typeof p === "string" ? [number(Buffer.byteLength(p)), Buffer.from(p)] : [p])));
+	const number = (n: number) => {
+		const b = Buffer.alloc(4);
+		b.writeUInt32BE(n);
+		return b;
+	};
+	return Buffer.concat(
+		parts.flatMap((p) =>
+			typeof p === "number" ? [number(p)] : typeof p === "string" ? [number(Buffer.byteLength(p)), Buffer.from(p)] : [p],
+		),
+	);
 }
 
 /** The host cannot run it: plain ssh does the work there. */
@@ -27,7 +35,11 @@ export class Lost extends Error {
 		super("the connection to the host was lost");
 	}
 }
-interface Request { resolve(payload: Uint8Array): void; reject(error: Error): void; onChunk?(bytes: Uint8Array): void }
+interface Request {
+	resolve(payload: Uint8Array): void;
+	reject(error: Error): void;
+	onChunk?(bytes: Uint8Array): void;
+}
 
 export class Helper {
 	private waiting = new Map<number, Request>();
@@ -35,26 +47,51 @@ export class Helper {
 	private idle?: Timer;
 	closed = false;
 
-	private constructor(private child: Bun.Subprocess<"pipe", "pipe", "pipe">, private onClose: () => void) {}
+	private constructor(
+		private child: Bun.Subprocess<"pipe", "pipe", "pipe">,
+		private onClose: () => void,
+	) {}
 
 	static async connect(ssh: string[], folder: string, onClose: () => void): Promise<Helper> {
 		const known: Record<string, string> = {};
-		for (const name of existsSync(folder) ? readdirSync(folder) : []) if (name.includes("-")) known[name] = createHash("sha256").update(readFileSync(join(folder, name))).digest("hex").slice(0, 16);
+		for (const name of existsSync(folder) ? readdirSync(folder) : [])
+			if (name.includes("-"))
+				known[name] = createHash("sha256")
+					.update(readFileSync(join(folder, name)))
+					.digest("hex")
+					.slice(0, 16);
 		if (!Object.keys(known).length) throw new Unsupported("this copy of the app has no helper");
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: a shell's own expansion, run on the other machine
 		const place = 'd="${XDG_CACHE_HOME:-$HOME/.cache}/puggle"';
 		// One trip when it is there already: the same command finds it and becomes it.
-		const find = `case "$(uname -s)-$(uname -m)" in ${Object.entries(known).map(([name, hash]) => `${name}) h=${hash};;`).join(" ")} *) printf '\\0HNS?none %s\\n' "$(uname -sm)"; exit;; esac; ${place}; f="$d/helper-$h"; [ -x "$f" ] && exec "$f"; printf '\\0HNS?%s\\n' "$h"`;
+		const find = `case "$(uname -s)-$(uname -m)" in ${Object.entries(known)
+			.map(([name, hash]) => `${name}) h=${hash};;`)
+			.join(
+				" ",
+			)} *) printf '\\0HNS?none %s\\n' "$(uname -sm)"; exit;; esac; ${place}; f="$d/helper-$h"; [ -x "$f" ] && exec "$f"; printf '\\0HNS?%s\\n' "$h"`;
 		for (let attempt = 0; ; attempt++) {
-			const child = Bun.spawn([...ssh, `exec sh -c ${quote(find)}`], { stdin: "pipe", stdout: "pipe", stderr: "pipe", env: await environment() });
+			const child = Bun.spawn([...ssh, `exec sh -c ${quote(find)}`], {
+				stdin: "pipe",
+				stdout: "pipe",
+				stderr: "pipe",
+				env: await environment(),
+			});
 			const helper = new Helper(child, onClose);
 			const missing = await helper.greet();
 			if (missing === null) return helper;
 			const name = Object.keys(known).find((n) => known[n] === missing);
-			if (!name || attempt) throw new Unsupported(name ? "the helper does not start there" : `no helper for ${missing.replace(/^none /, "")}`);
+			if (!name || attempt)
+				throw new Unsupported(name ? "the helper does not start there" : `no helper for ${missing.replace(/^none /, "")}`);
 			// Whole or not at all, and for its owner alone.
 			const put = `umask 077; ${place}; mkdir -p "$d" && t="$d/.helper-$$" && cat > "$t" && chmod 700 "$t" && mv -f "$t" "$d/helper-${missing}" && find "$d" -name 'helper-*' ! -name 'helper-${missing}' -mtime +30 -exec rm -f {} +`;
-			const upload = Bun.spawn([...ssh, `exec sh -c ${quote(put)}`], { stdin: readFileSync(join(folder, name)), stdout: "ignore", stderr: "pipe", env: await environment() });
-			if ((await upload.exited) !== 0) throw new Unsupported((await new Response(upload.stderr).text()).trim() || "the helper could not be put there");
+			const upload = Bun.spawn([...ssh, `exec sh -c ${quote(put)}`], {
+				stdin: readFileSync(join(folder, name)),
+				stdout: "ignore",
+				stderr: "pipe",
+				env: await environment(),
+			});
+			if ((await upload.exited) !== 0)
+				throw new Unsupported((await new Response(upload.stderr).text()).trim() || "the helper could not be put there");
 		}
 	}
 
@@ -170,7 +207,11 @@ export class Helper {
 		return { id, answer };
 	}
 
-	async exec(folder: string, command: string, { timeout = 0, signal, onOutput }: { timeout?: number; signal?: AbortSignal; onOutput?(text: string): void } = {}): Promise<ExecResult> {
+	async exec(
+		folder: string,
+		command: string,
+		{ timeout = 0, signal, onOutput }: { timeout?: number; signal?: AbortSignal; onOutput?(text: string): void } = {},
+	): Promise<ExecResult> {
 		const text = new TextDecoder();
 		let output = "";
 		const { id, answer } = this.ask(op.exec, pack(folder, command, Math.round(timeout)), (bytes) => {
@@ -192,6 +233,13 @@ export class Helper {
 	run = (folder: string, command: string, input: Uint8Array = new Uint8Array()) => this.ask(op.run, pack(folder, command, input)).answer;
 	read = (path: string) => this.ask(op.read, pack(path)).answer;
 	write = async (path: string, bytes: Uint8Array) => void (await this.ask(op.write, pack(path, bytes)).answer);
-	list = async (path: string) => decode(await this.ask(op.list, pack(path)).answer).split("\0").filter(Boolean).map((l) => ({ name: l.slice(1), dir: l[0] === "d" }));
-	files = async (folder: string) => decode(await this.ask(op.files, pack(folder)).answer).split("\0").filter(Boolean);
+	list = async (path: string) =>
+		decode(await this.ask(op.list, pack(path)).answer)
+			.split("\0")
+			.filter(Boolean)
+			.map((l) => ({ name: l.slice(1), dir: l[0] === "d" }));
+	files = async (folder: string) =>
+		decode(await this.ask(op.files, pack(folder)).answer)
+			.split("\0")
+			.filter(Boolean);
 }

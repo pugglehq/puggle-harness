@@ -27,7 +27,12 @@ export default definePlugin((host) => {
 			const images = host.use(Images);
 			if (images.type(bytes)) {
 				const fitted = await images.fit(bytes);
-				return { content: [{ type: "text", text: `${images.type(bytes)}, ${bytes.length} bytes` }, { type: "image", ...fitted }] };
+				return {
+					content: [
+						{ type: "text", text: `${images.type(bytes)}, ${bytes.length} bytes` },
+						{ type: "image", ...fitted },
+					],
+				};
 			}
 			if (bytes.subarray(0, 8000).includes(0)) throw new Error(`${file} is a binary file (${bytes.length} bytes)`);
 			const lines = decode(bytes).split("\n");
@@ -41,7 +46,9 @@ export default definePlugin((host) => {
 				out += `${line.slice(0, 50 * 1024)}\n`; // one line larger than all allowed: a minified file
 				last++;
 			}
-			return last < lines.length ? `${out}\n[Lines ${start} to ${last} of ${lines.length}. Go on with offset=${last + 1}.]` : out || "(empty)";
+			return last < lines.length
+				? `${out}\n[Lines ${start} to ${last} of ${lines.length}. Go on with offset=${last + 1}.]`
+				: out || "(empty)";
 		},
 	});
 
@@ -55,7 +62,10 @@ export default definePlugin((host) => {
 			return locked(place, file, async () => {
 				const old = await place.machine.read(file).then(decode, () => null);
 				await place.machine.write(file, new TextEncoder().encode(content));
-				return { content: `Wrote ${file} (${content.split("\n").length} lines)`, details: { path: file, created: old === null, diff: diffOf(old ?? "", content) } };
+				return {
+					content: `Wrote ${file} (${content.split("\n").length} lines)`,
+					details: { path: file, created: old === null, diff: diffOf(old ?? "", content) },
+				};
 			});
 		},
 	});
@@ -63,7 +73,13 @@ export default definePlugin((host) => {
 	host.tool<{ path: string; edits: { oldText: string; newText: string }[] }>({
 		name: "edit",
 		description: "Replace exact text in a file. Each oldText must occur exactly once in the file as it is now; edits must not overlap.",
-		parameters: tools({ path, edits: { type: "array", items: tools({ oldText: { type: "string" }, newText: { type: "string" } }, ["oldText", "newText"]) } }, ["path", "edits"]),
+		parameters: tools(
+			{
+				path,
+				edits: { type: "array", items: tools({ oldText: { type: "string" }, newText: { type: "string" } }, ["oldText", "newText"]) },
+			},
+			["path", "edits"],
+		),
 		run({ path: name, edits }, { place }) {
 			const file = place.path(name);
 			return locked(place, file, async () => {
@@ -78,7 +94,8 @@ export default definePlugin((host) => {
 
 	host.tool<{ command: string; timeout?: number }>({
 		name: "bash",
-		description: "Run a command line in the folder. Output is cut to its last 2000 lines or 50 KB. A long-running program belongs in a terminal.",
+		description:
+			"Run a command line in the folder. Output is cut to its last 2000 lines or 50 KB. A long-running program belongs in a terminal.",
 		parameters: tools({ command: { type: "string" }, timeout: { type: "number", description: "Seconds; none by default" } }, ["command"]),
 		async run({ command, timeout }, { place, signal, output }) {
 			const seconds = timeout && timeout > 0 ? Math.min(timeout, 86_400) : undefined;
@@ -89,8 +106,21 @@ export default definePlugin((host) => {
 				await Bun.write(file, r.output);
 				text = `[Earlier output cut; all of it is in ${file} on this device]\n${text}`;
 			}
-			const note = r.ended === "timeout" ? `[Stopped after ${seconds} seconds]` : r.ended === "cancelled" ? "[Stopped by the person]" : r.code === null ? "[Ended by a signal]" : r.code ? `[Exit code ${r.code}]` : "";
-			return { content: [text.trimEnd(), note].filter(Boolean).join("\n") || "(no output)", isError: !!note, details: { exitCode: r.code } };
+			const note =
+				r.ended === "timeout"
+					? `[Stopped after ${seconds} seconds]`
+					: r.ended === "cancelled"
+						? "[Stopped by the person]"
+						: r.code === null
+							? "[Ended by a signal]"
+							: r.code
+								? `[Exit code ${r.code}]`
+								: "";
+			return {
+				content: [text.trimEnd(), note].filter(Boolean).join("\n") || "(no output)",
+				isError: !!note,
+				details: { exitCode: r.code },
+			};
 		},
 	});
 });

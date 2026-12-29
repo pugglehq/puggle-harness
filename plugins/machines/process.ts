@@ -4,12 +4,28 @@ import { environment, windows, type ExecResult } from "puggle";
 export const kept = (output: string) => (output.length > 4 * 1024 * 1024 ? output.slice(-2 * 1024 * 1024) : output);
 
 /** Runs a command, stdout and stderr together, passing output on as it comes. Its whole group ends with it. */
-export async function exec(command: string[], cwd: string | undefined, options: { timeout?: number; signal?: AbortSignal; onOutput?(text: string): void } = {}): Promise<ExecResult> {
-	const child = Bun.spawn(command, { cwd, env: await environment(), stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: !windows, windowsHide: true });
+export async function exec(
+	command: string[],
+	cwd: string | undefined,
+	options: { timeout?: number; signal?: AbortSignal; onOutput?(text: string): void } = {},
+): Promise<ExecResult> {
+	const child = Bun.spawn(command, {
+		cwd,
+		env: await environment(),
+		stdin: "ignore",
+		stdout: "pipe",
+		stderr: "pipe",
+		detached: !windows,
+		windowsHide: true,
+	});
 	let output = "";
 	let ended: ExecResult["ended"] = "exited";
 	const kill = () => {
-		if (windows) return void Bun.spawn(["taskkill", "/T", "/F", "/PID", String(child.pid)], { stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+		if (windows)
+			return void Bun.spawn(["taskkill", "/T", "/F", "/PID", String(child.pid)], {
+				stdio: ["ignore", "ignore", "ignore"],
+				windowsHide: true,
+			});
 		try {
 			process.kill(-child.pid, "SIGKILL");
 		} catch {

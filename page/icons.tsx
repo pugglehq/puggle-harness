@@ -12,7 +12,8 @@ const paths: Record<string, string> = {
 	trash: "M3 4.5h10M6.2 4.5V3h3.6v1.5M4.3 4.5l.6 8.5h6.2l.6-8.5",
 	edit: "m3 13 .6-2.8 7-7 2.2 2.2-7 7zM9.4 4.4l2.2 2.2",
 	copy: "M5.5 5.5h7.500v7.500H5.500zM3 10.500V3h7.500",
-	branch: "M4.500 5.500v5M4.500 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM4.500 13.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM11.500 6.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM11.500 6.500c0 2.500-3 2.500-5 3",
+	branch:
+		"M4.500 5.500v5M4.500 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM4.500 13.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM11.500 6.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3ZM11.500 6.500c0 2.500-3 2.500-5 3",
 	check: "m3.500 8.500 3 3 6-7",
 	x: "m4 4 8 8M12 4l-8 8",
 	chevron: "m6 4 4 4-4 4",
@@ -24,7 +25,8 @@ const paths: Record<string, string> = {
 	diff: "M8 3v5M5.500 5.500h5M5.500 11.500h5",
 	doc: "M4 2.500h8v11H4zM6 5.500h4M6 8h4M6 10.500h2.500",
 	spark: "M8 2.500 9.300 6.700 13.500 8 9.300 9.300 8 13.500 6.700 9.300 2.500 8l4.200-1.300z",
-	globe: "M8 13.500a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11ZM2.500 8h11M8 2.500c3.200 3.200 3.200 7.800 0 11M8 2.500c-3.200 3.200-3.200 7.800 0 11",
+	globe:
+		"M8 13.500a5.500 5.500 0 1 0 0-11 5.500 5.500 0 0 0 0 11ZM2.500 8h11M8 2.500c3.200 3.200 3.200 7.800 0 11M8 2.500c-3.200 3.200-3.200 7.800 0 11",
 	image: "M2.500 3.500h11v9h-11zM5.500 7a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM3 12l3.500-3.500L9 11l2-2 2.500 2.500",
 	puzzle: "M3 6h2.500a1.500 1.500 0 1 1 3 0H11v2.500a1.500 1.500 0 1 1 0 3V13.500H3z",
 	server: "M2.500 3h11v4h-11zM2.500 9h11v4h-11zM5 5h.01M5 11h.01",
@@ -37,7 +39,8 @@ const paths: Record<string, string> = {
 	arrow: "M3 13 13 3M7 3h6v6",
 	letter: "M3.500 4V3h9v1M8 3v10M6 13h4",
 	eye: "M1.500 8s2.300-4.500 6.500-4.500S14.500 8 14.500 8s-2.300 4.500-6.500 4.500S1.500 8 1.500 8ZM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
-	command: "M6 6h4v4H6zM6 6H4.400A1.700 1.700 0 1 1 6 4.300zM10 6V4.300A1.700 1.700 0 1 1 11.600 6zM10 10h1.600A1.700 1.700 0 1 1 10 11.700zM6 10v1.700A1.700 1.700 0 1 1 4.400 10z",
+	command:
+		"M6 6h4v4H6zM6 6H4.400A1.700 1.700 0 1 1 6 4.300zM10 6V4.300A1.700 1.700 0 1 1 11.600 6zM10 10h1.600A1.700 1.700 0 1 1 10 11.700zM6 10v1.700A1.700 1.700 0 1 1 4.400 10z",
 	laptop: "M3.500 4a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v6.500h-9zM1.500 12.500h13",
 	desk: "M2.500 5.500a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM2.500 8.500h11M5 10h.01M7 10h.01",
 	split: "M3.500 3.500h9a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM8 3.500v9",
@@ -53,7 +56,18 @@ const paths: Record<string, string> = {
 
 /** An icon by its name, or by an SVG path of a plugin's own (`M…`). */
 export const Icon = ({ name, size = 16 }: { name: string; size?: number }) => (
-	<svg className="icon" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+	<svg
+		className="icon"
+		width={size}
+		height={size}
+		viewBox="0 0 16 16"
+		fill="none"
+		stroke="currentColor"
+		strokeWidth="1.4"
+		strokeLinecap="round"
+		strokeLinejoin="round"
+		aria-hidden="true"
+	>
 		<path d={/^[Mm][\d\s.-]/.test(name) ? name : (paths[name] ?? paths.puzzle)} />
 	</svg>
 );

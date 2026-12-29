@@ -3,12 +3,52 @@ import type { ComponentType } from "react";
 import * as r from "./registry.ts";
 import { type Event, onEvent } from "./transport.ts";
 
-export { createContext, Component, Fragment, lazy, memo, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ComponentType, type ReactNode } from "react";
+export {
+	createContext,
+	Component,
+	Fragment,
+	lazy,
+	memo,
+	Suspense,
+	useCallback,
+	useContext,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useReducer,
+	useRef,
+	useState,
+	type ComponentType,
+	type ReactNode,
+} from "react";
 export { createPortal } from "react-dom";
-export type { Block, Entry, Message, Model, Session, Space, Thing, Thinking, Usage } from "../engine/api.ts";
+export type { Block, Entry, Message, Model, Session, Space, Thing, Thinking, Usage, UsageLimit, UsageLimits } from "../engine/api.ts";
 export * from "./store.ts";
 export { call, errorText, native, onEvent, openUrl, type Event } from "./transport.ts";
-export { all, Apps, Commands, component, Components, EntryViews, FileViewers, get, Panels, SettingsPages, Slot, Slots, Themes, ThingViews, ToolCards, useRegistry, type App, type Command, type FileViewer, type Panel, type Theme, type ToolView } from "./registry.ts";
+export {
+	all,
+	Apps,
+	Commands,
+	component,
+	Components,
+	EntryViews,
+	FileViewers,
+	get,
+	Panels,
+	SettingsPages,
+	Slot,
+	Slots,
+	Themes,
+	ThingViews,
+	ToolCards,
+	useRegistry,
+	type App,
+	type Command,
+	type FileViewer,
+	type Panel,
+	type Theme,
+	type ToolView,
+} from "./registry.ts";
 export { plain, t, texts, type Key } from "./texts.ts";
 export { Icon } from "./icons.tsx";
 export { Mascot } from "./mascot.tsx";
@@ -47,7 +87,8 @@ export interface Page {
 export const definePage = (setup: (page: Page) => void) => setup;
 
 export function pageFor(plugin: string, layer: number, undo: (() => void)[]): Page {
-	const add = <T,>(to: r.Registry<T>, id: string, value: T, order?: number) => void undo.push(r.contribute(to, id, value, { plugin, layer, order }));
+	const add = <T,>(to: r.Registry<T>, id: string, value: T, order?: number) =>
+		void undo.push(r.contribute(to, id, value, { plugin, layer, order }));
 	return {
 		name: plugin,
 		panel: ({ id, order, ...value }) => add(r.Panels, id, value, order),

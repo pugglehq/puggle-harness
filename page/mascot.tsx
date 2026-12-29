@@ -4,4 +4,14 @@ export const puggle = (ink: string, ground: string) => `<circle cx="512" cy="512
 <g fill="${ground}"><circle cx="380" cy="450" r="33"/><circle cx="644" cy="450" r="33"/><circle cx="476" cy="640" r="15"/><circle cx="548" cy="640" r="15"/></g>`;
 
 /** In the color of the text, on a card. */
-export const Mascot = ({ size = 64 }: { size?: number }) => <svg className="mascot" width={size} height={size * 0.84} viewBox="187 253 650 546" aria-hidden="true" dangerouslySetInnerHTML={{ __html: puggle("currentColor", "var(--card)") }} />;
+export const Mascot = ({ size = 64 }: { size?: number }) => (
+	<svg
+		className="mascot"
+		width={size}
+		height={size * 0.84}
+		viewBox="187 253 650 546"
+		aria-hidden="true"
+		// biome-ignore lint/security/noDangerouslySetInnerHtml: the app's own drawing, no outside text in it
+		dangerouslySetInnerHTML={{ __html: puggle("currentColor", "var(--card)") }}
+	/>
+);

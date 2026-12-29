@@ -35,7 +35,11 @@ export default definePlugin((host) => {
 		async get(id) {
 			const name = id ?? "local";
 			const { found, rest } = typeOf(name);
-			if (!open.has(name)) open.set(name, Promise.resolve(found.open(rest)).catch((error) => (open.delete(name), Promise.reject(error))));
+			if (!open.has(name))
+				open.set(
+					name,
+					Promise.resolve(found.open(rest)).catch((error) => (open.delete(name), Promise.reject(error))),
+				);
 			return open.get(name)!;
 		},
 		async place(s) {
@@ -43,7 +47,12 @@ export default definePlugin((host) => {
 			return { machine, folder: s.folder, path: (path) => machine.path(s.folder, path) };
 		},
 	});
-	host.method("machine.types", () => host.all(MachineTypes).filter((t) => t.id !== "local").map(({ id, value }) => ({ id, title: value.title })));
+	host.method("machine.types", () =>
+		host
+			.all(MachineTypes)
+			.filter((t) => t.id !== "local")
+			.map(({ id, value }) => ({ id, title: value.title })),
+	);
 	host.method("machine.check", async ({ machine }) => {
 		const { found, rest } = typeOf(String(machine));
 		if (!found.check) throw new Error(`${machine} cannot be checked`);

@@ -18,19 +18,36 @@ export const program = join(target, "debug", process.platform === "win32" ? `${a
 
 /** What Tauri reads. The names are app.config.json's. */
 function configure() {
-	writeFileSync(join(root, "app/tauri.conf.json"), JSON.stringify({
-		productName: app.name, mainBinaryName: app.slug, version, identifier: app.identifier,
-		// The page is a file beside the engine: app/src/schemes.rs serves it, with a policy of its own.
-		app: { windows: [], security: { csp: null } },
-		bundle: {
-			active: true, category: "DeveloperTool", shortDescription: "A hackable app for coding agents", publisher: app.name,
-			icon: ["32x32.png", "128x128.png", "128x128@2x.png", "icon.icns", "icon.ico"].map((f) => `icon/${f}`),
-			resources: { "../build/resources/": "app/" },
-			macOS: { minimumSystemVersion: "26.0", signingIdentity: process.env.PUGGLE_SIGN ?? "-", files: { "Resources/Assets.car": "icon/Assets.car" } },
-			windows: { nsis: { installMode: "currentUser" } },
-			linux: { deb: { recommends: ["git", "openssh-client", "libsecret-1-0"] } },
-		},
-	}, null, "\t"));
+	writeFileSync(
+		join(root, "app/tauri.conf.json"),
+		JSON.stringify(
+			{
+				productName: app.name,
+				mainBinaryName: app.slug,
+				version,
+				identifier: app.identifier,
+				// The page is a file beside the engine: app/src/schemes.rs serves it, with a policy of its own.
+				app: { windows: [], security: { csp: null } },
+				bundle: {
+					active: true,
+					category: "DeveloperTool",
+					shortDescription: "A hackable app for coding agents",
+					publisher: app.name,
+					icon: ["32x32.png", "128x128.png", "128x128@2x.png", "icon.icns", "icon.ico"].map((f) => `icon/${f}`),
+					resources: { "../build/resources/": "app/" },
+					macOS: {
+						minimumSystemVersion: "26.0",
+						signingIdentity: process.env.PUGGLE_SIGN ?? "-",
+						files: { "Resources/Assets.car": "icon/Assets.car" },
+					},
+					windows: { nsis: { installMode: "currentUser" } },
+					linux: { deb: { recommends: ["git", "openssh-client", "libsecret-1-0"] } },
+				},
+			},
+			null,
+			"\t",
+		),
+	);
 	mkdirSync(resources, { recursive: true });
 }
 const run = async (command: string[], cwd: string) => {
@@ -68,10 +85,17 @@ async function gather() {
 	cpSync(join(packages, "@silvia-odwyer/photon/photon_rs_bg.wasm"), join(plugins, "images/photon.wasm"));
 	cpSync(join(packages, "quickjs-wasi/quickjs.wasm"), join(plugins, "codemode/quickjs.wasm"));
 	// The packages the plugins use, for someone's own copy of one.
-	for (const name of Object.keys(dependencies)) if (!name.startsWith("react")) cpSync(join(packages, name), join(resources, "node_modules", name), { recursive: true });
+	for (const name of Object.keys(dependencies))
+		if (!name.startsWith("react")) cpSync(join(packages, name), join(resources, "node_modules", name), { recursive: true });
 	for (const folder of ["docs", "examples"]) cpSync(join(root, folder), join(resources, folder), { recursive: true });
 	mkdirSync(join(resources, "types"));
 	for (const folder of ["engine", "page"]) cpSync(join(root, folder), join(resources, "types", folder), { recursive: true });
+	// What a plugin's own types are checked against: the packages the sources are checked with. bun-types' docs and
+	// nothing else are left out.
+	const typed = join(resources, "types", "node_modules");
+	for (const name of ["bun-types", "csstype", "undici-types", "@types/node", "@types/react", "@types/react-dom", "@types/trusted-types"]) {
+		cpSync(join(packages, name), join(typed, name), { recursive: true, filter: (from) => !/[\\/]docs([\\/]|$)/.test(from) });
+	}
 }
 
 if (import.meta.main) {
@@ -79,7 +103,7 @@ if (import.meta.main) {
 	configure();
 	await gather();
 	const given = process.argv.indexOf("--bundles");
-	const bundles = given > 0 ? process.argv[given + 1] : { darwin: "app", win32: "nsis" }[process.platform as string] ?? "deb,rpm";
+	const bundles = given > 0 ? process.argv[given + 1] : ({ darwin: "app", win32: "nsis" }[process.platform as string] ?? "deb,rpm");
 	await run([process.execPath, "x", "tauri", "build", "--bundles", bundles], join(root, "app"));
 	const made = join(target, "release/bundle");
 	if (bundles.split(",").includes("app")) {

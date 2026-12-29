@@ -21,7 +21,9 @@ export default definePlugin((host) => {
 	};
 	const tell = (t: Thing) => (host.emit({ type: "thing", thing: read(t) }), read(t));
 
-	host.method("things.kinds", () => host.all(Kinds).map(({ id, value: k }) => ({ id, title: k.title, icon: k.icon ?? "doc", places: k.places })));
+	host.method("things.kinds", () =>
+		host.all(Kinds).map(({ id, value: k }) => ({ id, title: k.title, icon: k.icon ?? "doc", places: k.places })),
+	);
 	host.method("things.list", ({ place, kind }) => store.things({ place, kind }).map(read));
 	host.method("things.read", ({ id }) => read(store.thing(id)));
 	/** What counts in a session, nearest first. */
@@ -33,7 +35,9 @@ export default definePlugin((host) => {
 	});
 	host.method("things.write", ({ id, data, title, disabled, version, author = "person" }) => {
 		const old = store.thing(id);
-		return tell(store.writeThing(id, { data: data === undefined ? undefined : wrap(kindOf(old.kind), data), title, disabled, version, author }));
+		return tell(
+			store.writeThing(id, { data: data === undefined ? undefined : wrap(kindOf(old.kind), data), title, disabled, version, author }),
+		);
 	});
 	host.method("things.delete", ({ id }) => {
 		const { place } = store.thing(id);
@@ -51,11 +55,21 @@ export default definePlugin((host) => {
 	host.tool({
 		name: "things",
 		get description() {
-			return `Things shown beside the conversation. \`make\` one of a kind, \`write\` replaces its data (\`version\` is the one you read), \`read\`, \`list\`. Kinds:\n${given().map((k) => `- ${k.id}: ${k.value.agent}`).join("\n")}`;
+			return `Things shown beside the conversation. \`make\` one of a kind, \`write\` replaces its data (\`version\` is the one you read), \`read\`, \`list\`, and \`open\` shows one beside the conversation for the person. Kinds:\n${given()
+				.map((k) => `- ${k.id}: ${k.value.agent}`)
+				.join("\n")}`;
 		},
 		parameters: {
-			type: "object", required: ["action"],
-			properties: { action: { enum: ["list", "read", "make", "write"] }, id: { type: "string" }, kind: { type: "string" }, title: { type: "string" }, data: { description: "As its kind says" }, version: { type: "integer" } },
+			type: "object",
+			required: ["action"],
+			properties: {
+				action: { enum: ["list", "read", "make", "write", "open"] },
+				id: { type: "string" },
+				kind: { type: "string" },
+				title: { type: "string" },
+				data: { description: "As its kind says" },
+				version: { type: "integer" },
+			},
 		},
 		async run({ action, id, kind, title, data, version }, { session }) {
 			const own = (id: string) => {
@@ -64,23 +78,42 @@ export default definePlugin((host) => {
 				return t;
 			};
 			// Models may send an object as its JSON text.
-			if (typeof data === "string" && /^\s*[{[]/.test(data)) try { data = JSON.parse(data); } catch {}
-			const said = (t: Thing) => ({ content: `Saved ${t.kind} "${t.title}", version ${t.version}, id ${t.id}`, details: { thingId: t.id } });
+			if (typeof data === "string" && /^\s*[{[]/.test(data))
+				try {
+					data = JSON.parse(data);
+				} catch {}
+			const said = (t: Thing) => ({
+				content: `Saved ${t.kind} "${t.title}", version ${t.version}, id ${t.id}`,
+				details: { thingId: t.id },
+			});
 			switch (action) {
-				case "list": return JSON.stringify([`session:${session.id}`, `space:${session.spaceId}`, "global"].flatMap((place) => store.things({ place })).map((t) => ({ id: t.id, kind: t.kind, title: t.title, place: placeKind(t.place), version: t.version })));
+				case "list":
+					return JSON.stringify(
+						[`session:${session.id}`, `space:${session.spaceId}`, "global"]
+							.flatMap((place) => store.things({ place }))
+							.map((t) => ({ id: t.id, kind: t.kind, title: t.title, place: placeKind(t.place), version: t.version })),
+					);
 				case "read": {
 					const t = read(own(id));
 					return `version ${t.version}\n\n${JSON.stringify(t.data)}`;
 				}
 				case "make": {
 					if (!given().some((k) => k.id === kind)) throw new Error(`no kind ${kind}`);
-					return said(await host.call("things.make", { kind, place: `session:${session.id}`, title: title || "Untitled", data, author: "agent" }));
+					return said(
+						await host.call("things.make", { kind, place: `session:${session.id}`, title: title || "Untitled", data, author: "agent" }),
+					);
 				}
 				case "write": {
 					if (placeKind(own(id).place) !== "session") throw new Error("it belongs to a space or to Global: only the person changes it");
 					return said(await host.call("things.write", { id, data, title, version, author: "agent" }));
 				}
-				default: throw new Error(`no action ${action}`);
+				case "open": {
+					const t = own(id);
+					await host.call("apps.open", { sessionId: session.id, panel: "things", value: t.id });
+					return { content: `Opened ${t.kind} "${t.title}" beside the conversation.`, details: { thingId: t.id } };
+				}
+				default:
+					throw new Error(`no action ${action}`);
 			}
 		},
 	});

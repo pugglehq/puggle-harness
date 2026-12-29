@@ -89,6 +89,32 @@ const all = {
 	"composer.model": "Model",
 	"composer.thinking": "Thinking",
 	"composer.context": "{used} of {total} tokens used · {cost}",
+	"composer.contextTitle": "Context",
+	"composer.contextUsed": "{used} of {total} tokens",
+	"composer.sessionCost": "This session",
+	"composer.monthCost": "This month, all providers",
+	"composer.answers": "{count} answer|{count} answers",
+	"composer.tokens": "{input} in · {output} out",
+	"composer.limitReached": "limit reached",
+	"composer.limitResets": "Resets {when}",
+	"composer.limitIn": "in {when}",
+	"usage.minutes": "{n} min",
+	"usage.hours": "{h} h",
+	"usage.hoursMinutes": "{h} h {m} min",
+	"usage.days": "{d} d",
+	"usage.daysHours": "{d} d {h} h",
+	"usage.today": "today at {time}",
+	"usage.on": "{day} at {time}",
+	"usage.asOf": "As of {when} ago",
+	"usage.now": "Just now",
+	"usage.refresh": "Refresh",
+	"usage.unknown": "Its limits show after its next answer.",
+	"apps.ask": "Ask the agent",
+	"apps.askBoard": "Ask the agent about this board",
+	"apps.askDocument": "Ask the agent about this document",
+	"apps.askPlaceholder": "What should the agent do?",
+	"apps.askSelection": "What about the selected text?",
+	"apps.noSession": "This is in no session: there is no agent to talk to.",
 	"composer.noModel": "Choose a model",
 
 	"thinking.off": "Off",
@@ -209,7 +235,8 @@ const all = {
 	"machines.host": "Alias or user@host",
 	"machines.ok": "Connected: {system}",
 	"machines.helper": "Fast connections",
-	"machines.helperText": "Installs a small helper in the host’s cache folder, which runs while connected. When off, plain ssh commands are used.",
+	"machines.helperText":
+		"Installs a small helper in the host’s cache folder, which runs while connected. When off, plain ssh commands are used.",
 	"machines.forwards": "Port forwarding",
 	"machines.port": "Remote port",
 	"machines.forward": "Forward",
@@ -261,6 +288,10 @@ const fill = (text: string, values: Values) => {
 /** A text of the app. `one|other` texts choose by `count`. */
 export const t = (key: Key, values: Values = {}): string => fill(all[key], values);
 /** A plugin's own texts, by key: `const say = texts({ hi: "Hi {name}" })`. */
-export const texts = <K extends string>(own: Record<K, string>) => (key: K, values: Values = {}) => fill(own[key], values);
+export const texts =
+	<K extends string>(own: Record<K, string>) =>
+	(key: K, values: Values = {}) =>
+		fill(own[key], values);
 /** Until version 0.11 a title could be one text per language, or a function, and plugins from then still give it so. */
-export const plain = (text: string | { en: string } | (() => string) | undefined): string => (typeof text === "function" ? text() : typeof text === "object" ? text.en : (text ?? ""));
+export const plain = (text: string | { en: string } | (() => string) | undefined): string =>
+	typeof text === "function" ? text() : typeof text === "object" ? text.en : (text ?? "");

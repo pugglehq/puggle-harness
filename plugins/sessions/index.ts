@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { speaker, unforged } from "../agent/context.ts";
 import { app, contextOf, definePlugin, Mentions, Models, newId, Prompt, Runs, tail, textOf, type Block, type Session } from "puggle";
 
 /** How many entries a window gets at once. */
@@ -19,17 +20,32 @@ export default definePlugin((host) => {
 	const project = (s: Session) => join(s.folder, `.${app.slug}`);
 
 	host.method("app.state", async () => ({
-		app, version: process.env.PUGGLE_VERSION ?? "dev", platform: process.platform, device: hostname().replace(/\.local$/, ""), home: host.paths.home, configFolder: host.paths.config,
-		spaces: store.spaces(), sessions: store.sessions(), running: await runs().running(), settings: store.get("settings", "ui"),
+		app,
+		version: process.env.PUGGLE_VERSION ?? "dev",
+		platform: process.platform,
+		device: hostname().replace(/\.local$/, ""),
+		home: host.paths.home,
+		configFolder: host.paths.config,
+		spaces: store.spaces(),
+		sessions: store.sessions(),
+		running: await runs().running(),
+		settings: store.get("settings", "ui"),
 	}));
+	/** What the window prints or throws, in engine.log beside the engine's own words. */
+	host.method(
+		"app.log",
+		({ level = "error", text = "" }: { level?: string; text?: string }) =>
+			void console.error(`[page:${String(level).replace(/\W/g, "").slice(0, 10)}] ${String(text).slice(0, 8000)}`),
+	);
 	host.method("session.running", () => runs().running());
 	/** What is worth telling a person who looks elsewhere: an agent is done, or asks something. */
-	if (host.process === "main") host.onEvent((e) => {
-		const waits = e.type === "question";
-		const id = waits ? e.question.sessionId : e.type === "run" && !e.running && e.sessionId;
-		const s = id && store.sessions().find((x) => x.id === id);
-		if (s && (waits || !s.parentId)) host.emit({ type: "attention", sessionId: s.id, title: s.title, waits });
-	});
+	if (host.process === "main")
+		host.onEvent((e) => {
+			const waits = e.type === "question";
+			const id = waits ? e.question.sessionId : e.type === "run" && !e.running && e.sessionId;
+			const s = id && store.sessions().find((x) => x.id === id);
+			if (s && (waits || !s.parentId)) host.emit({ type: "attention", sessionId: s.id, title: s.title, waits });
+		});
 	host.method("settings.get", ({ key }) => store.get("settings", key));
 	host.method("settings.set", ({ key, value }) => {
 		store.set("settings", key, value);
@@ -67,14 +83,25 @@ export default definePlugin((host) => {
 		const said = entries.findIndex((e, i) => i > 0 && e.kind === "message" && e.message.role === "user");
 		return { entries: entries.slice(said > 0 && said < PAGE / 2 ? said : 1), more };
 	};
-	host.method("session.earlier", ({ sessionId, before, all }) => (all ? { entries: store.branch(sessionId, { before }), more: false } : endOf(sessionId, before)));
+	host.method("session.earlier", ({ sessionId, before, all }) =>
+		all ? { entries: store.branch(sessionId, { before }), more: false } : endOf(sessionId, before),
+	);
 	/** What the answers before an entry cost. */
-	host.method("session.cost", ({ sessionId, before }) => store.branch(sessionId, { before }).reduce((sum, e) => sum + (e.kind === "message" && e.message.role === "assistant" ? e.message.usage.cost : 0), 0));
+	host.method("session.cost", ({ sessionId, before }) =>
+		store
+			.branch(sessionId, { before })
+			.reduce((sum, e) => sum + (e.kind === "message" && e.message.role === "assistant" ? e.message.usage.cost : 0), 0),
+	);
 	host.method("session.open", async ({ sessionId }) => {
 		const session = store.updateSession(sessionId, { unread: false });
 		return {
-			session, ...endOf(sessionId), running: (await runs().running()).includes(sessionId), queue: await runs().queue(sessionId), things: store.things({ place: `session:${sessionId}` }),
-			trusted: !!store.get("trust", session.folder), hasProjectFiles: !session.machine && existsSync(project(session)),
+			session,
+			...endOf(sessionId),
+			running: (await runs().running()).includes(sessionId),
+			queue: await runs().queue(sessionId),
+			things: store.things({ place: `session:${sessionId}` }),
+			trusted: !!store.get("trust", session.folder),
+			hasProjectFiles: !session.machine && existsSync(project(session)),
 		};
 	});
 	const fields = ["title", "spaceId", "folder", "provider", "model", "thinking", "pinned", "archived", "unread"] as const;
@@ -111,14 +138,24 @@ export default definePlugin((host) => {
 			entries = entries.slice(0, at + 1);
 		}
 		const now = Date.now();
-		const copy = store.insertSession({ ...from, head: null, externalId: null, pinned: false, parentId: null, createdAt: now, updatedAt: now });
+		const copy = store.insertSession({
+			...from,
+			head: null,
+			externalId: null,
+			pinned: false,
+			parentId: null,
+			createdAt: now,
+			updatedAt: now,
+		});
 		const ids = new Map<string, string>();
-		store.sql.transaction(() => {
-			for (const { id, parentId: __, createdAt: ___, ...data } of entries) {
-				if (data.kind === "compaction" && data.keepFrom) data.keepFrom = ids.get(data.keepFrom) ?? null;
-				ids.set(id, store.append(copy.id, data).id);
-			}
-		}).immediate();
+		store.sql
+			.transaction(() => {
+				for (const { id, parentId: __, createdAt: ___, ...data } of entries) {
+					if (data.kind === "compaction" && data.keepFrom) data.keepFrom = ids.get(data.keepFrom) ?? null;
+					ids.set(id, store.append(copy.id, data).id);
+				}
+			})
+			.immediate();
 		return show(store.session(copy.id));
 	});
 	/** An entry a plugin draws in the conversation. No model gets it. */
@@ -130,47 +167,68 @@ export default definePlugin((host) => {
 	host.method("folder.trust", ({ folder, trusted }) => store.set("trust", folder, trusted || null));
 
 	// In the session's own process: plugins' `input` handlers run there, as all others of a session.
-	if (host.process === "main") host.method("session.prompt", ({ sessionId, ...params }) => {
-		if (store.session(sessionId).archived) throw new Error("the session is archived");
-		return host.inSession(sessionId, "session.submit", { sessionId, ...params });
-	});
-	else host.method("session.submit", async ({ sessionId, text = "", images = [], mentions = [] }) => {
-		const s = store.session(sessionId);
-		const value = await host.hook("input", { text }, contextOf(s));
-		if (value.handled) return;
-		const content: Block[] = images.map((i: any) => ({ type: "image", mime: i.mime, data: i.data }));
-		const expanded = await host.use(Prompt).expand(s, value.text);
-		if (expanded.trim()) content.push({ type: "text", text: expanded });
-		const named = await Promise.all(mentions.map(async ({ kind, id }: any) => {
-			const found = host.get(Mentions, kind);
-			if (!found) throw new Error(`no kind of mention ${kind}`);
-			const says = await found.expand?.(id);
-			return says && { kind, id, ...says };
-		}));
-		if (named.some(Boolean)) content.push({ type: "text", text: `<mentions>${JSON.stringify(named.filter(Boolean))}</mentions>` });
-		await host.inSession(sessionId, "agent.prompt", { content });
-	});
+	if (host.process === "main")
+		host.method("session.prompt", ({ sessionId, ...params }) => {
+			if (store.session(sessionId).archived) throw new Error("the session is archived");
+			return host.inSession(sessionId, "session.submit", { sessionId, ...params });
+		});
+	else
+		host.method("session.submit", async ({ sessionId, text = "", images = [], mentions = [] }) => {
+			const s = store.session(sessionId);
+			// What a person types is theirs: a tag that would make it another's is taken apart.
+			const value = await host.hook("input", { text: unforged(text) }, contextOf(s));
+			if (value.handled) return;
+			const content: Block[] = images.map((i: any) => ({ type: "image", mime: i.mime, data: i.data }));
+			const expanded = await host.use(Prompt).expand(s, value.text);
+			if (expanded.trim()) content.push({ type: "text", text: expanded });
+			const named = await Promise.all(
+				mentions.map(async ({ kind, id }: any) => {
+					const found = host.get(Mentions, kind);
+					if (!found) throw new Error(`no kind of mention ${kind}`);
+					const says = await found.expand?.(id);
+					return says && { kind, id, ...says };
+				}),
+			);
+			if (named.some(Boolean)) content.push({ type: "text", text: `<mentions>${JSON.stringify(named.filter(Boolean))}</mentions>` });
+			await host.inSession(sessionId, "agent.prompt", { content });
+		});
 
 	host.tool({
 		name: "sessions",
 		description: "The person's other sessions: `list` them, `read` the end of one, or `send` its agent a message (it answers there).",
-		parameters: { type: "object", properties: { action: { enum: ["list", "read", "send"] }, session: { type: "string" }, text: { type: "string" } }, required: ["action"] },
+		parameters: {
+			type: "object",
+			properties: { action: { enum: ["list", "read", "send"] }, session: { type: "string" }, text: { type: "string" } },
+			required: ["action"],
+		},
 		when: (s) => !s.parentId,
 		async run({ action, session, text }, call) {
 			const busy = action === "list" ? await runs().running() : [];
-			if (action === "list") return JSON.stringify(store.sessions().filter((s) => !s.parentId && s.id !== call.sessionId).slice(0, 50).map((s) => ({ session: s.id, title: s.title, folder: s.folder, running: busy.includes(s.id) })));
+			if (action === "list")
+				return JSON.stringify(
+					store
+						.sessions()
+						.filter((s) => !s.parentId && s.id !== call.sessionId)
+						.slice(0, 50)
+						.map((s) => ({ session: s.id, title: s.title, folder: s.folder, running: busy.includes(s.id) })),
+				);
 			if (action === "read") {
-				const lines = store.branch(session).flatMap((e) => (e.kind === "message" && e.message.role !== "toolResult" && textOf(e.message.content) ? [`${e.message.role === "user" ? "Person" : "Agent"}: ${textOf(e.message.content)}`] : []));
+				const lines = store
+					.branch(session)
+					.flatMap((e) =>
+						e.kind === "message" && e.message.role !== "toolResult" && textOf(e.message.content)
+							? [`${speaker(e.message)}: ${textOf(e.message.content)}`]
+							: [],
+					);
 				return tail(lines.slice(-10).join("\n\n")).text || "(nothing yet)";
 			}
 			if (action !== "send") throw new Error(`no action ${action}`);
 			if (session === call.sessionId) throw new Error("that is this session");
-			await runs().prompt(session, [{ type: "text", text: agentMessage("session", call.sessionId, call.title, text) }], { unread: true });
+			await runs().prompt(session, [{ type: "text", text: String(text ?? "") }], {
+				unread: true,
+				from: { kind: "agent", via: "session", session: call.sessionId, title: call.title },
+			});
 			return "Sent";
 		},
 	});
 });
-
-/** A message that is not the person's says so, to the agent and on screen. */
-export const agentMessage = (kind: string, session: string, title: string, text: string) =>
-	`<agent-message kind="${kind}" session="${session}" title="${title.replace(/["<>\n]/g, " ")}">\n${text}\n</agent-message>`;

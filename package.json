@@ -8,6 +8,8 @@
 		"app": "bun scripts/app.ts",
 		"dev": "bun scripts/dev.ts",
 		"check": "tsc -p .",
+		"lint": "biome check",
+		"format": "biome format --write",
 		"test": "bun test",
 		"catalog": "bun scripts/catalog.ts",
 		"helper": "bun scripts/helper.ts",
@@ -24,6 +26,7 @@
 		"react-dom": "19.3.1"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "2.6.12",
 		"@tauri-apps/cli": "2.13.1",
 		"@types/react": "19.3.4",
 		"@types/react-dom": "19.3.0",

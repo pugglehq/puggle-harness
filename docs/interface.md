@@ -51,6 +51,7 @@ Contributions to a place are drawn one after the other, by `order`. Each gets th
 | `composer.start`, `composer.controls` | In the message field's bar, left and right | `session`, `insert(text)` |
 | `transcript.end` | After the last message | `session` |
 | `answer.actions` | Under an answer | `text`, `entry`, `session` |
+| `meter.panel` | In what the context ring opens, under the session's cost: the plugin Usage puts the month there | `session` |
 | `start.below` | The page that starts a session | |
 | `settings.appearance` | Settings › Appearance | |
 
@@ -90,13 +91,16 @@ Mac: `openUrl`, `reveal`, `pickFolder`, `pickFile`, `pickSave`, `newWindow`.
 
 ## Looking at home
 
-Use `Button`, `IconButton`, `Menu`, `MenuRow`, `Modal`, `Switch`, `Markdown` and the classes `pad`, `muted`, `card`,
-`field`, `scroll`. `t(key)` gives the app's own texts; `texts({ hi: { en, fr } })` makes a set of yours.
+[Style](style.md) has the window's classes and the rules behind them. Take the parts first: `Button`, `IconButton`,
+`Menu`, `MenuRow`, `Modal`, `Switch`, `Markdown`, `useLoad`, `ErrorNote`. `t(key)` gives the app's own texts;
+`texts({ hi: "Hi {name}" })` makes a set of yours.
 
 Put text from a model or a file in elements or in `Markdown`, never in `dangerouslySetInnerHTML`: this page can run
 commands on the device. The page has no network: fetch in `index.ts`.
 
-A part that breaks shows its error in its own place, and the rest of the window goes on.
+A part that breaks shows its error in its own place, and the rest of the window goes on. What goes wrong in the
+page — `console.warn`, `console.error`, an error nothing caught — is in `engine.log` too, marked `[page:…]`: a window
+has no console to open. `console.log` stays in the window.
 
 ## Themes
 

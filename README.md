@@ -26,6 +26,8 @@ plugins can add to, change or replace any of them while the app runs.
   add, local ones too.
 - **Many sessions at once**, side by side, with subagents, branches, compaction and a queue for messages.
 - **Beside the conversation:** changes, files, terminals, and documents and boards you edit with the agent.
+- **Apps that talk to the agent.** Boards, documents and widgets send into the conversation, and the agent opens them
+  and runs code in a widget you have open.
 - **SSH hosts.** The agent works on another computer, and its ports can be forwarded to yours.
 - **MCP servers, skills, prompt templates and `AGENTS.md`.**
 
@@ -85,7 +87,7 @@ part to change for what you want, and [`examples/`](examples) has some to copy.
 | [Sessions](docs/sessions.md) | [Interface](docs/interface.md) | [Development](docs/development.md) |
 | [Machines](docs/machines.md) | [Recipes](docs/recipes.md) | [Methods](docs/reference/methods.md) |
 | [MCP servers](docs/mcp.md) | [Skills, prompts, instructions](docs/prompts.md) | [Events](docs/reference/events.md) |
-| [Configuration](docs/configuration.md) | | [Roadmap](docs/roadmap.md) |
+| [Configuration](docs/configuration.md) | [Style](docs/style.md) | [Roadmap](docs/roadmap.md) |
 
 ## Contribute
 
@@ -94,6 +96,7 @@ Issues and pull requests are welcome. For a large change, open an issue first.
 ```bash
 bun run dev      # the app from the sources, with its own data; plugins reload as you save
 bun run check    # types
+bun run lint     # format and rules (Biome)
 bun test
 ```
 

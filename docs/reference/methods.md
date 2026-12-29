@@ -7,6 +7,9 @@ feature: serve one of the same name and it is yours.
 | Method | Parameters | |
 |---|---|---|
 | `app.state` |  | What a window needs at its start: spaces, sessions, running agents, the window's settings |
+| `app.log` | `text, level?` | Writes a line of the window's into `engine.log`, marked `[page:…]`. The window sends its warnings, errors and crashes, a few a second at most |
+| `usage.month` | `since?` | What the answers cost since a moment — the month so far — on every provider, at the models' listed prices: `{ since, cost, answers, input, output, cacheRead, cacheWrite, providers }` |
+| `usage.report` | `provider?, refresh?` | This month on every provider, and the limits `provider` — a conversation's — says it has (`UsageSources`): `{ since, at, cost, answers, input, output, cacheRead, cacheWrite, providers: [{ provider, name, cost, answers, input, output, cacheRead, cacheWrite, limits?, limitsError? }] }`. `limits` is `{ at, limits }`, or null while nothing is known |
 | `app.search` | `text` | Messages with these words, best first. The last word may be a beginning |
 | `app.keys` |  | `keybindings.json` |
 | `app.backup` | `path` | Writes a copy of the database to a new file |
@@ -48,6 +51,10 @@ feature: serve one of the same name and it is yours.
 | `session.rewind` | `sessionId, entryId` | Makes an entry the end of the branch; null empties it. Answers its end: `{ entries, more }` |
 | `session.fork` | `sessionId, entryId?` | A copy of the session, up to an entry |
 | `session.append` | `sessionId, name, data` | Puts an entry of a plugin's own into the conversation. No model gets it |
+| `apps.send` | `sessionId, app, text?, data?, images?, requestId?` | An app sends a message into the conversation: the person reads it as the app's, and the agent reads a `<sender kind="app" …/>` block, the words and its `<app-data>`. Only an app's message starts so: the tags in anyone's words are taken apart. An app sends 4 messages in 30 seconds into a session at most. `app`: `{ id, name? }`, `images`: `[{ mime, data }]`. With `requestId`, a retried send is placed once. Answers `{ ok, queued, duplicate }` |
+| `apps.open` | `sessionId?, panel?, value?` | Shows a thing or a panel beside the conversation: the panel `things` with the thing's id by default |
+| `apps.runWidget` | `sessionId?, thingId, code` | Runs code in a widget a person has open in the window, with its `pi`: `{ ok, value?, error? }`. With `sessionId`, only a widget that session sees: its own, its space's or a global one |
+| `apps.widgetResult` | `id, ok, value?, error?` | The window's answer to a widget run |
 | `session.resources` | `sessionId` | The skills and prompt templates its agent has |
 | `folder.trust` | `folder, trusted` | Allows a folder's own plugins, skills, prompts and MCP servers |
 | `things.kinds` |  | Kinds of things |

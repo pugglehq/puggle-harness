@@ -22,6 +22,12 @@ export function splitter(): (text: string) => string[] {
 			if (type !== "space") settled.push(raw);
 			at += raw.length;
 		}
-		return [...settled, ...tokens.slice(done.length).filter((x) => x.type !== "space").map((x) => x.raw)];
+		return [
+			...settled,
+			...tokens
+				.slice(done.length)
+				.filter((x) => x.type !== "space")
+				.map((x) => x.raw),
+		];
 	};
 }

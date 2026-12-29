@@ -11,4 +11,11 @@ export function score(path: string, needle: string): number | null {
 	return at >= needle.length ? 5000 + path.length : null;
 }
 export const rank = (files: string[], text: string, limit: number) =>
-	files.flatMap((f) => { const s = score(f, text.toLowerCase()); return s === null ? [] : [[s, f] as const]; }).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).slice(0, limit).map(([, f]) => f);
+	files
+		.flatMap((f) => {
+			const s = score(f, text.toLowerCase());
+			return s === null ? [] : [[s, f] as const];
+		})
+		.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1))
+		.slice(0, limit)
+		.map(([, f]) => f);

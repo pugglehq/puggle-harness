@@ -16,7 +16,10 @@ export default definePlugin((host) => {
 			return Bun.secrets.get({ service: app.identifier, name }).finally(() => clearTimeout(timer));
 		},
 		async write(name: string, value: string | null) {
-			if (!file) return void (value === null ? await Bun.secrets.delete({ service: app.identifier, name }) : await Bun.secrets.set({ service: app.identifier, name, value }));
+			if (!file)
+				return void (value === null
+					? await Bun.secrets.delete({ service: app.identifier, name })
+					: await Bun.secrets.set({ service: app.identifier, name, value }));
 			// What is undefined is left out.
 			writeFileSync(`${file}.tmp`, JSON.stringify({ ...all(), [name]: value ?? undefined }), { mode: 0o600 });
 			chmodSync(`${file}.tmp`, 0o600);
@@ -46,7 +49,9 @@ export default definePlugin((host) => {
 			cache.set(name, value);
 		},
 		async credential(provider, config) {
-			const headers = Object.fromEntries(await Promise.all(Object.entries(config.headers ?? {}).map(async ([k, v]) => [k, await resolve(v)])));
+			const headers = Object.fromEntries(
+				await Promise.all(Object.entries(config.headers ?? {}).map(async ([k, v]) => [k, await resolve(v)])),
+			);
 			if (config.apiKey) return { token: await resolve(config.apiKey), headers };
 			let secret = upgrade(await auth.read(provider));
 			if (secret) {
@@ -55,7 +60,13 @@ export default definePlugin((host) => {
 				if (secret.expires && secret.expires < Date.now() + 60_000 && how.refresh) {
 					if (!renewals.has(provider)) {
 						const old = secret;
-						renewals.set(provider, how.refresh(old).then(async (fresh) => (await auth.write(provider, fresh), fresh)).finally(() => renewals.delete(provider)));
+						renewals.set(
+							provider,
+							how
+								.refresh(old)
+								.then(async (fresh) => (await auth.write(provider, fresh), fresh))
+								.finally(() => renewals.delete(provider)),
+						);
 					}
 					secret = await renewals.get(provider)!;
 				}
@@ -75,13 +86,15 @@ export default definePlugin((host) => {
 			return new Promise((resolve, reject) => {
 				let shown = false;
 				const timer = setTimeout(() => controller.abort(new Error("the sign-in took too long")), 900_000);
-				work({ signal: controller.signal, show: (what) => ((shown = true), resolve({ attempt, ...what })) }).then(
-					() => (shown ? host.emit({ type: "login", attempt, done: true }) : resolve({ attempt, done: true })),
-					(error) => {
-						if (!shown) reject(error);
-						else if (current === controller) host.emit({ type: "login", attempt, done: false, error: errorText(error) });
-					},
-				).finally(() => clearTimeout(timer));
+				work({ signal: controller.signal, show: (what) => ((shown = true), resolve({ attempt, ...what })) })
+					.then(
+						() => (shown ? host.emit({ type: "login", attempt, done: true }) : resolve({ attempt, done: true })),
+						(error) => {
+							if (!shown) reject(error);
+							else if (current === controller) host.emit({ type: "login", attempt, done: false, error: errorText(error) });
+						},
+					)
+					.finally(() => clearTimeout(timer));
 			});
 		},
 		async callback({ port = 0, path, state, signal }) {
@@ -90,7 +103,8 @@ export default definePlugin((host) => {
 			let server: ReturnType<typeof Bun.serve>;
 			try {
 				server = Bun.serve({
-					hostname: "127.0.0.1", port,
+					hostname: "127.0.0.1",
+					port,
 					fetch(request) {
 						const url = new URL(request.url);
 						// A wrong state is not this sign-in's answer.
@@ -99,8 +113,13 @@ export default definePlugin((host) => {
 						setTimeout(() => server.stop(true), 200);
 						if (code) resolve(code);
 						else reject(new Error(url.searchParams.get("error_description") ?? url.searchParams.get("error") ?? "no code came back"));
-						const text = code ? `Signed in. You can close this tab and go back to ${app.name}.` : "The sign-in failed. Go back to the app and try again.";
-						return new Response(`<!doctype html><meta charset=utf-8><title>${app.name}</title><body style="font:16px system-ui;display:grid;place-items:center;height:90vh">${text}`, { headers: { "content-type": "text/html" } });
+						const text = code
+							? `Signed in. You can close this tab and go back to ${app.name}.`
+							: "The sign-in failed. Go back to the app and try again.";
+						return new Response(
+							`<!doctype html><meta charset=utf-8><title>${app.name}</title><body style="font:16px system-ui;display:grid;place-items:center;height:90vh">${text}`,
+							{ headers: { "content-type": "text/html" } },
+						);
 					},
 				});
 			} catch {
@@ -113,7 +132,8 @@ export default definePlugin((host) => {
 	host.provide(Auth, auth);
 
 	host.contribute(SignIns, "api-key", {
-		title: "API key", form: "key",
+		title: "API key",
+		form: "key",
 		async start({ key }) {
 			if (!key?.trim()) throw new Error("the key is empty");
 			return { method: "api-key", key: key.trim() };
@@ -145,7 +165,8 @@ export default definePlugin((host) => {
 /** Sign-ins of version 0.1 had another shape. */
 function upgrade(s: any): Secret | null {
 	if (s?.type === "api-key") return { method: "api-key", key: s.key };
-	if (s?.type === "o-auth" || s?.access) return { method: s.method ?? "chatgpt-browser", access: s.access, refresh: s.refresh, expires: s.expires, account: s.account };
+	if (s?.type === "o-auth" || s?.access)
+		return { method: s.method ?? "chatgpt-browser", access: s.access, refresh: s.refresh, expires: s.expires, account: s.account };
 	return s;
 }
 

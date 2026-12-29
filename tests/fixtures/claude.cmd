@@ -1,1 +1,1 @@
-@node "%~dp0claude.mjs" %*
+@bun "%~dp0claude.mjs" %*

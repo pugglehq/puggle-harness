@@ -3,11 +3,20 @@
 ```bash
 bun run dev       # the app from the sources, in build/home; plugins reload as you save them
 bun run check     # types
+bun run lint      # Biome: the format, and the rules that find bugs
+bun run format    # writes the format: tabs, 140 columns
 bun test          # engine, window (in WebKit, on macOS), SSH, examples and docs
 bun run app       # the app, for the system you are on
 ```
 
 After a change in `page/`, open a new window (`⇧⌘O`); after one in `engine/` or `app/`, start again.
+
+The CI runs `bunx biome ci` beside the types and the tests: format before you push. Rules that would flag the
+project's own ways — `any` at the plugins' edges, `!`, an assignment in an expression — are off in `biome.json`; an
+exception to one that is on says why, in a `biome-ignore` comment beside it. Accessibility findings are warnings.
+
+The tests run from anywhere, inside the app too: `tests/world.ts` drops the app's own variables, and the stand-in for
+Claude Code runs with Bun.
 
 `scripts/app.ts` writes `app/tauri.conf.json` from `app.config.json` and `package.json`: change those.
 

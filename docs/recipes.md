@@ -164,3 +164,37 @@ export default definePlugin((host) => {
 	});
 });
 ```
+
+## An app that sends into the chat
+
+The engine's half sends a message into the session's conversation with `apps.send`; the person reads it as the app's
+message, and the agent reads a `<sender kind="app" …/>` block before the words and `<app-data>` around its data.
+
+```ts
+import { definePlugin } from "puggle";
+
+export default definePlugin((host) => {
+	host.command("weather", {
+		title: "Send the weather to the agent",
+		async run(args, session) {
+			if (!session) return host.notify("Open a session first.");
+			await host.call("apps.send", { sessionId: session.sessionId, app: { id: "weather", name: "Weather" }, text: `It rains in ${args || "Paris"}`, data: { mm: 12 } });
+		},
+	});
+});
+```
+
+The window's half sends from a button in the message field's bar.
+
+```tsx
+import { Button, call, definePage } from "puggle/page";
+
+export default definePage((page) => {
+	page.slot("composer.controls", {
+		id: "weather-note",
+		component: ({ session }: { session?: { id: string } }) => session && (
+			<Button icon="send" onClick={() => void call("apps.send", { sessionId: session.id, app: { id: "weather", name: "Weather" }, text: "It rains in Paris" })}>Weather</Button>
+		),
+	});
+});
+```

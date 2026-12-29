@@ -12,14 +12,28 @@ const here = join(root, "build/dev");
 rmSync(here, { recursive: true, force: true });
 await buildPage(join(here, "page"));
 await Bun.build({ entrypoints: [join(root, "engine/main.ts")], outdir: join(here, "engine"), target: "bun" });
-for (const [name, to] of [["plugins", join(root, "plugins")], ["docs", join(root, "docs")]]) symlinkSync(to, join(here, name), "junction");
+for (const [name, to] of [
+	["plugins", join(root, "plugins")],
+	["docs", join(root, "docs")],
+])
+	symlinkSync(to, join(here, name), "junction");
 cpSync(join(root, "app.config.json"), join(here, "app.config.json"));
 const bun = await fetchBun();
 cpSync(bun, join(here, "bin", basename(bun)));
-const child = Bun.spawn([program], { stdio: ["inherit", "inherit", "inherit"], env: { ...process.env, PUGGLE_RESOURCES: here, PUGGLE_HOME: home, PUGGLE_WATCH: "1", PUGGLE_INSPECT: "1" } });
+const child = Bun.spawn([program], {
+	stdio: ["inherit", "inherit", "inherit"],
+	env: { ...process.env, PUGGLE_RESOURCES: here, PUGGLE_HOME: home, PUGGLE_WATCH: "1", PUGGLE_INSPECT: "1" },
+});
 let timer: Timer | undefined;
 watch(join(root, "page"), { recursive: true }, () => {
 	clearTimeout(timer);
-	timer = setTimeout(() => void buildPage(join(here, "page")).then(() => console.log("page built: ⇧⌘R does not load it, open a new window (⇧⌘O)"), console.error), 100);
+	timer = setTimeout(
+		() =>
+			void buildPage(join(here, "page")).then(
+				() => console.log("page built: ⇧⌘R does not load it, open a new window (⇧⌘O)"),
+				console.error,
+			),
+		100,
+	);
 });
 process.exit(await child.exited);

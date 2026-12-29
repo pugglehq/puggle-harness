@@ -22,9 +22,30 @@ export interface Usage {
 	cost: number;
 }
 export type Stop = "end" | "tools" | "length" | "aborted" | "error";
-export interface Assistant { role: "assistant"; content: Block[]; provider: string; model: string; usage: Usage; stop: Stop; error?: string }
-export interface ToolResultMessage { role: "toolResult"; callId: string; name: string; content: Block[]; isError: boolean; details?: any }
-export type Message = { role: "user"; content: Block[] } | Assistant | ToolResultMessage;
+export interface Assistant {
+	role: "assistant";
+	content: Block[];
+	provider: string;
+	model: string;
+	usage: Usage;
+	stop: Stop;
+	error?: string;
+}
+export interface ToolResultMessage {
+	role: "toolResult";
+	callId: string;
+	name: string;
+	content: Block[];
+	isError: boolean;
+	details?: any;
+}
+/**
+ * Who sent a message that is not the person's own: another agent, or an app. The model reads it as a tag before the
+ * words, made when the request is; nothing written in the words passes for it.
+ */
+export type Sender =
+	{ kind: "agent"; via: "session" | "subagent"; session: string; title: string } | { kind: "app"; app: string; name: string; data?: any };
+export type Message = { role: "user"; content: Block[]; from?: Sender } | Assistant | ToolResultMessage;
 export type EntryData =
 	| { kind: "message"; message: Message }
 	/** Replaces everything before `keepFrom` in what the model receives. */
@@ -53,10 +74,24 @@ export interface Session {
 	createdAt: number;
 	updatedAt: number;
 }
-export interface Space { id: string; name: string; color: string; icon: string; folder: string | null; position: number }
+export interface Space {
+	id: string;
+	name: string;
+	color: string;
+	icon: string;
+	folder: string | null;
+	position: number;
+}
 
 /** The session something happens in, as handlers get it. */
-export interface SessionContext { sessionId: string; folder: string; machine: string | null; provider: string; model: string; title: string }
+export interface SessionContext {
+	sessionId: string;
+	folder: string;
+	machine: string | null;
+	provider: string;
+	model: string;
+	title: string;
+}
 
 // Models
 
@@ -98,8 +133,16 @@ export interface ProviderConfig {
 	/** The two letters of its mark. */
 	mark?: string;
 }
-export interface Credential { token: string; account?: string; headers: Record<string, string> }
-export interface ToolDef { name: string; description: string; parameters: any }
+export interface Credential {
+	token: string;
+	account?: string;
+	headers: Record<string, string>;
+}
+export interface ToolDef {
+	name: string;
+	description: string;
+	parameters: any;
+}
 export interface ModelRequest {
 	model: Model;
 	system: string;
@@ -116,7 +159,11 @@ export type Delta =
 	| { type: "toolInput"; id: string; text: string }
 	/** What streamed so far is void: the request starts over. */
 	| { type: "reset" };
-export interface Draft { content: Block[]; usage: Usage; stop?: Stop }
+export interface Draft {
+	content: Block[];
+	usage: Usage;
+	stop?: Stop;
+}
 /** A wire format, in pure pieces: a request's address, headers and body, and a reader of its events. */
 export interface Wire {
 	url(model: Model): string;
@@ -131,23 +178,40 @@ export interface SignIn {
 	text?: string;
 	/** `key` shows a field; `press` a button. */
 	form: "key" | "press";
-	start(context: { provider: string; key?: string; signal: AbortSignal; show(what: { url?: string; code?: string }): void }): Promise<Secret>;
+	start(context: {
+		provider: string;
+		key?: string;
+		signal: AbortSignal;
+		show(what: { url?: string; code?: string }): void;
+	}): Promise<Secret>;
 	refresh?(secret: Secret): Promise<Secret>;
 	credential(secret: Secret): { token: string; account?: string };
 }
 /** Kept in the system's keychain. `expires` in milliseconds. */
-export interface Secret { method: string; expires?: number; [key: string]: any }
+export interface Secret {
+	method: string;
+	expires?: number;
+	[key: string]: any;
+}
 
 // Machines
 
-export interface ExecResult { output: string; code: number | null; ended: "exited" | "timeout" | "cancelled" }
+export interface ExecResult {
+	output: string;
+	code: number | null;
+	ended: "exited" | "timeout" | "cancelled";
+}
 /** A machine agents work on. The kinds are in the registry `MachineTypes`. */
 export interface Machine {
 	id: string;
 	title: string;
 	/** Joins a path to a folder, and answers it without `.` and `..`. */
 	path(folder: string, path: string): string;
-	exec(folder: string, command: string, options?: { timeout?: number; signal?: AbortSignal; onOutput?(text: string): void }): Promise<ExecResult>;
+	exec(
+		folder: string,
+		command: string,
+		options?: { timeout?: number; signal?: AbortSignal; onOutput?(text: string): void },
+	): Promise<ExecResult>;
 	/** Runs a command for its whole output. Failing is an error. */
 	run(folder: string, command: string, input?: Uint8Array): Promise<Uint8Array>;
 	read(path: string): Promise<Uint8Array>;
@@ -159,11 +223,19 @@ export interface Machine {
 	terminal(folder: string): MaybePromise<{ command: string[]; cwd?: string; env?: Record<string, string> }>;
 }
 /** Opens a machine from its id, such as `ssh:box`, after the type's name. */
-export interface MachineType { title: string; open(rest: string): MaybePromise<Machine>; check?(rest: string): Promise<{ home: string; system: string; [more: string]: string }> }
+export interface MachineType {
+	title: string;
+	open(rest: string): MaybePromise<Machine>;
+	check?(rest: string): Promise<{ home: string; system: string; [more: string]: string }>;
+}
 
 // Tools
 
-export interface ToolOutput { content: Block[]; isError?: boolean; /** For the page; no model sees it. */ details?: any }
+export interface ToolOutput {
+	content: Block[];
+	isError?: boolean /** For the page; no model sees it. */;
+	details?: any;
+}
 export interface ToolCall extends SessionContext {
 	callId: string;
 	signal: AbortSignal;
@@ -184,7 +256,11 @@ export interface Tool<Input = any> {
 	run(input: Input, call: ToolCall): MaybePromise<string | (Omit<ToolOutput, "content"> & { content: string | Block[] })>;
 }
 /** A folder on a machine. */
-export interface Place { machine: Machine; folder: string; path(path: string): string }
+export interface Place {
+	machine: Machine;
+	folder: string;
+	path(path: string): string;
+}
 
 // Things
 
@@ -206,11 +282,25 @@ export interface Kind<Data = any> {
 	/** Tells agents what the data is. Without it they do not get the kind. */
 	agent?: string;
 }
-export interface Thing<Data = any> { id: string; kind: string; place: string; title: string; data: Data; version: number; author: string; disabled: boolean; createdAt: number; updatedAt: number }
+export interface Thing<Data = any> {
+	id: string;
+	kind: string;
+	place: string;
+	title: string;
+	data: Data;
+	version: number;
+	author: string;
+	disabled: boolean;
+	createdAt: number;
+	updatedAt: number;
+}
 
 // What plugins contribute
 
-export interface Command { title: string; run(args: string, session: SessionContext | null): unknown }
+export interface Command {
+	title: string;
+	run(args: string, session: SessionContext | null): unknown;
+}
 export interface Mention {
 	title: string;
 	icon?: string;
@@ -220,13 +310,30 @@ export interface Mention {
 	expand?(id: string): any;
 }
 /** Runs a session's agent. The default is `loop`; a model's `api` may name another. */
-export interface Driver { run(session: Session, run: Run): Promise<void>; /** Its context is its own: this app neither compacts nor hands it off. */ ownContext?: boolean }
-export interface Run { signal: AbortSignal; readonly queue: Queued[]; /** Moves waiting messages into the conversation. */ take(): void }
-export interface Queued { id: string; content: Block[] }
+export interface Driver {
+	run(session: Session, run: Run): Promise<void> /** Its context is its own: this app neither compacts nor hands it off. */;
+	ownContext?: boolean;
+}
+export interface Run {
+	signal: AbortSignal;
+	readonly queue: Queued[] /** Moves waiting messages into the conversation. */;
+	take(): void;
+}
+export interface Queued {
+	id: string;
+	content: Block[];
+	from?: Sender;
+}
 /** Version control, for the Changes panel. */
 export interface Vcs {
 	/** Null when the folder is not one of its repositories. */
-	changes(place: Place): Promise<null | { branch: string; files: { state: string; path: string }[]; diff: string; cut: boolean; commits: { id: string; title: string; author: string; time: number }[] }>;
+	changes(place: Place): Promise<null | {
+		branch: string;
+		files: { state: string; path: string }[];
+		diff: string;
+		cut: boolean;
+		commits: { id: string; title: string; author: string; time: number }[];
+	}>;
 	commit(place: Place, id: string): Promise<string>;
 }
 /** Adds to the system prompt, in `order`. */
@@ -235,7 +342,39 @@ export type Method = (params: any) => unknown;
 
 declare const type: unique symbol;
 /** A named list plugins add to. The last to contribute an id has it, a personal plugin before a built-in one. */
-export interface Registry<T> { registry: string; [type]?: T }
+export interface Registry<T> {
+	registry: string;
+	[type]?: T;
+}
+
+/** One limit a provider keeps track of, as its own page shows it. */
+export interface UsageLimit {
+	/** Tells one from another in the same provider: `five_hour`, `weekly`, `monthly`. */
+	id: string;
+	/** As the panel writes it: `5-hour limit`. */
+	title: string;
+	/** How much of it is used, 0 to 100. */
+	percent: number;
+	/** When it starts over, as an ISO moment. */
+	resetsAt?: string;
+	/** Set when the provider says the limit is used up, whatever the percentage says. */
+	full?: boolean;
+	/** Written under the bar while nothing is used: `Starts with your next request`. */
+	note?: string;
+}
+/** What a provider said of its plan's limits, and when. */
+export interface UsageLimits {
+	limits: UsageLimit[];
+	/** When the provider said it. Limits read off an answer are as old as the answer. */
+	at: number;
+}
+/**
+ * Where a provider tells how much of its plan's limits is used, by the provider's id. `refresh` asks for news rather
+ * than what is known; null: nothing is known yet. A provider without a source has no limits to show.
+ */
+export interface UsageSource {
+	limits(refresh: boolean): MaybePromise<UsageLimits | null>;
+}
 /** A named object one plugin provides and any may use or replace. */
 export interface Service<T> {
 	service: string;
@@ -261,13 +400,15 @@ export const Skills = registry<string>("skills");
 /** Tools of a session that are not known in advance, such as an MCP server's. */
 export const ToolSources = registry<(session: Session) => Promise<Tool[]>>("tool-sources");
 export const Methods = registry<Method>("methods");
+/** By a provider's id: where it tells how much of its plan's limits is used. */
+export const UsageSources = registry<UsageSource>("usage-sources");
 
 // Services the built-in plugins provide
 
 /** Which agents work, for the whole app. Each works in its session's own process. */
 export interface RunsService {
 	/** Gives a session's agent a message: starts it, or waits for its next step. */
-	prompt(session: string, content: Block[], options?: { unread?: boolean }): MaybePromise<void>;
+	prompt(session: string, content: Block[], options?: { unread?: boolean; from?: Sender }): MaybePromise<void>;
 	/** Starts a session's agent and waits for its end. */
 	runToEnd(session: string, task: string): Promise<Assistant | null>;
 	stop(session: string): MaybePromise<void>;
@@ -299,14 +440,27 @@ export interface AuthService {
 	read(name: string): Promise<any | null>;
 	write(name: string, value: any | null): Promise<void>;
 	/** Runs a sign-in that ends in the browser, one at a time. */
-	attempt(work: (context: { signal: AbortSignal; show(what: { url?: string; code?: string }): void }) => Promise<void>): Promise<{ attempt: string; url?: string; code?: string; done?: boolean }>;
+	attempt(
+		work: (context: { signal: AbortSignal; show(what: { url?: string; code?: string }): void }) => Promise<void>,
+	): Promise<{ attempt: string; url?: string; code?: string; done?: boolean }>;
 	/** Waits on this device for the browser's return. */
-	callback(options: { port?: number; path: string; state: string; signal: AbortSignal }): Promise<{ redirect: string; code: Promise<string> }>;
+	callback(options: {
+		port?: number;
+		path: string;
+		state: string;
+		signal: AbortSignal;
+	}): Promise<{ redirect: string; code: Promise<string> }>;
 }
 export const Auth = service<AuthService>("auth", { main: true });
-export interface MachinesService { get(id: string | null): Promise<Machine>; place(session: Session): Promise<Place> }
+export interface MachinesService {
+	get(id: string | null): Promise<Machine>;
+	place(session: Session): Promise<Place>;
+}
 export const Machines = service<MachinesService>("machines");
-export interface ImagesService { /** Fits a picture into what models take. */ fit(bytes: Uint8Array): Promise<{ mime: string; data: string }>; type(bytes: Uint8Array): string | null }
+export interface ImagesService {
+	/** Fits a picture into what models take. */ fit(bytes: Uint8Array): Promise<{ mime: string; data: string }>;
+	type(bytes: Uint8Array): string | null;
+}
 export const Images = service<ImagesService>("images");
 export interface TerminalsService {
 	open(session: Session, size: { cols: number; rows: number }): Promise<string>;
@@ -317,7 +471,10 @@ export interface TerminalsService {
 	scrollback(id: string): Promise<Uint8Array>;
 }
 export const Terminals = service<TerminalsService>("terminals", { main: true });
-export interface PromptService { build(session: Session, tools: ToolDef[]): Promise<string>; expand(session: Session, text: string): Promise<string> }
+export interface PromptService {
+	build(session: Session, tools: ToolDef[]): Promise<string>;
+	expand(session: Session, text: string): Promise<string>;
+}
 export const Prompt = service<PromptService>("prompt");
 
 /** Handlers get `(value, context)` and may change `value` in place or answer a new one. */
@@ -335,10 +492,24 @@ export interface Events {
 	/** The agent has answered. Set `continue` to a message to send it back to work. */
 	agent_end: { text: string; continue?: string };
 	entry: Entry;
-	idle: {};
+	idle: Record<string, never>;
 }
 
-export interface PluginRow { name: string; title: string; description: string; icon?: string; path: string; layer: "builtin" | "personal" | "project"; enabled: boolean; requires: string[]; page?: string; error?: string; source?: string; readme: boolean }
+export interface PluginRow {
+	name: string;
+	title: string;
+	description: string;
+	icon?: string;
+	path: string;
+	layer: "builtin" | "personal" | "project";
+	enabled: boolean;
+	requires: string[];
+	page?: string;
+	error?: string /** What the type checker said of it. It runs all the same. */;
+	types?: string;
+	source?: string;
+	readme: boolean;
+}
 
 /** What a plugin's `index.ts` default export gets. */
 export interface Host {
@@ -397,7 +568,13 @@ export interface Host {
 	/** Runs when the plugin is reloaded or turned off, and when the app closes. */
 	onUnload(handler: () => MaybePromise<void>): void;
 }
-export interface Paths { config: string; data: string; builtin: string; docs: string; home: string }
+export interface Paths {
+	config: string;
+	data: string;
+	builtin: string;
+	docs: string;
+	home: string;
+}
 
 /** The app's data. */
 export interface Store {
@@ -413,7 +590,10 @@ export interface Store {
 	/** The branch in use, oldest first: all of it, or the last `limit` entries, those `before` one. */
 	branch(session: string, part?: { before?: string; limit?: number }): Entry[];
 	rewind(session: string, entry: string | null): void;
-	search(text: string, options?: { session?: string; limit?: number }): { sessionId: string; entryId: string; title: string; snippet: string; text: string; createdAt: number }[];
+	search(
+		text: string,
+		options?: { session?: string; limit?: number },
+	): { sessionId: string; entryId: string; title: string; snippet: string; text: string; createdAt: number }[];
 	things(where: { place?: string; kind?: string }): Thing[];
 	thing(id: string): Thing;
 	makeThing(thing: { kind: string; place: string; title: string; data: any; author: string }): Thing;
@@ -432,4 +612,25 @@ export interface Store {
 	sql: import("bun:sqlite").Database;
 }
 
-export { about, app, bash, contextOf, cutLines, decode, definePlugin, environment, errorText, failed, findProgram, newId, noUsage, quote, run, shellPath, socketFolder, tail, textOf, windows } from "./util.ts";
+export {
+	about,
+	app,
+	bash,
+	contextOf,
+	cutLines,
+	decode,
+	definePlugin,
+	environment,
+	errorText,
+	failed,
+	findProgram,
+	newId,
+	noUsage,
+	quote,
+	run,
+	shellPath,
+	socketFolder,
+	tail,
+	textOf,
+	windows,
+} from "./util.ts";

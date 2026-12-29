@@ -1,1 +1,3 @@
-export enum Level { Low = 1 }
+export enum Level {
+	Low = 1,
+}

@@ -3,7 +3,11 @@ import { failed, Runs, type Assistant, type Block, type Host, type Queued } from
 /** The main process's half: which agents work, and their processes' messages. */
 export function provideRuns(host: Host) {
 	const { store } = host;
-	interface State { on: boolean; asked: number; queue: Queued[] }
+	interface State {
+		on: boolean;
+		asked: number;
+		queue: Queued[];
+	}
 	const states = new Map<string, State>();
 	const stopping = new Set<string>();
 	const of = (id: string) => {
@@ -35,7 +39,7 @@ export function provideRuns(host: Host) {
 		else if (e.type === "processEnded" && states.get(e.sessionId)?.on) {
 			// A plugin or tool took the process with it. What waited goes back to the person.
 			const state = of(e.sessionId);
-			const returned = state.queue.splice(0).map((q) => q.content);
+			const returned = state.queue.splice(0).flatMap((q) => (q.from ? [] : [q.content]));
 			try {
 				fail(e.sessionId, stopping.has(e.sessionId) ? "Stopped. Something in this session hung, so its process was ended" : e.error);
 			} catch {} // the session is gone
@@ -45,7 +49,7 @@ export function provideRuns(host: Host) {
 
 	host.provide(Runs, {
 		prompt(id: string, content: Block[], options) {
-			if (!content.length) throw new Error("the message is empty");
+			if (!content.length && !options?.from) throw new Error("the message is empty");
 			if (store.session(id).archived) throw new Error("the session is archived");
 			void ask(id, "agent.prompt", { content, options }).catch((error) => {
 				console.error(error);
